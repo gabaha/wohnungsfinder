@@ -10,7 +10,7 @@ import { felderAus, merkmaleAus } from "../lib/import.js";
 import { pruefeInserate } from "../lib/pruefen.js";
 import { createStore } from "../lib/store.js";
 import { abstandZurFlaeche, hoehenmeter, steigungText } from "../lib/wege.js";
-import { FELD, IMMER_PRUEFEN, STANDARD, alltagListe, dachText, inseratSchluessel, kartenBild, kartenLink, klimaListe, leseZahl, linksAus, monateBis, nochPruefen, nurUngefaehr, preisText, punkte, rangliste, sommer, warnungen, wegeListe, winter } from "../public/gemeinsam.js";
+import { FELD, IMMER_PRUEFEN, STANDARD, alltagListe, anOrten, dachText, hake, hakenText, inseratSchluessel, kartenBild, kartenLink, klimaListe, leseZahl, linksAus, monateBis, nochPruefen, nurUngefaehr, ortText, ortsListe, preisText, punkte, rangliste, sommer, warnungen, wegeListe, winter } from "../public/gemeinsam.js";
 import { createApp, wienNachUtc } from "../server.js";
 
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "wohnung-"));
@@ -61,6 +61,26 @@ test("Punkte: Offenes zählt halb, Sterne nur wenn vergeben, eigene Reihenfolge 
   const reihe = [w("a", 1, 900), w("b", 2, 700), w("neu", null, 560)];
   assert.deepEqual(rangliste(reihe, STANDARD).map((x) => x.id), ["neu", "b", "a"]);
   assert.deepEqual(rangliste(reihe, { ...STANDARD, reihenfolge: "eigen" }).map((x) => x.id), ["neu", "a", "b"]);
+  for (const reihenfolge of ["punkte", "eigen"]) assert.deepEqual(rangliste(reihe, { ...STANDARD, reihenfolge }).map((x) => x.rang), [1, 2, 3]);
+});
+
+test("Orte anhaken: ohne Haken alles, ganzer Ort oder Stadtteil, der Platz bleibt gleich", () => {
+  const w = (id, ort, stadtteil) => ({ id, ort, stadtteil, liste: "auswahl", titel: id, warm: 500 + Number(id) });
+  const reihe = rangliste([w("1", "Adorf"), w("2", "Bstadt", "Altstadt"), w("3", "Bstadt", "Hafen"), w("4", "4400 Bstadt", "Hafen"), w("5", "Bstadt"), w("6")]);
+  const ids = (haken) => anOrten(reihe, haken).map((x) => x.id).join("");
+  assert.deepEqual([[], ["Adorf"], ["Bstadt"], ["Bstadt|Hafen"], ["Adorf", "Bstadt|Altstadt"], ["Bstadt|"], [""], ["Nirgends"]].map(ids), ["123456", "1", "2345", "34", "12", "5", "6", ""]);
+  assert.deepEqual(anOrten(reihe, ["Bstadt|Hafen"]).map((x) => x.rang), [3, 4]);
+  // Ein Stadtteil ersetzt den ganzen Ort und umgekehrt, andere Orte bleiben angehakt.
+  assert.deepEqual(hake([], "Bstadt"), ["Bstadt"]);
+  assert.deepEqual(hake(["Adorf", "Bstadt"], "Bstadt|Hafen"), ["Adorf", "Bstadt|Hafen"]);
+  assert.deepEqual(hake(["Adorf", "Bstadt|Hafen", "Bstadt|Altstadt"], "Bstadt"), ["Adorf", "Bstadt"]);
+  assert.deepEqual(hake(["Adorf", "Bstadt|Hafen"], "Bstadt|Hafen"), ["Adorf"]);
+  const kurz = (liste, haken) => ortsListe(liste, haken).map((o) => [o.name, o.anzahl, o.an, o.teile.map((t) => `${t.name} ${t.anzahl}${t.an ? " x" : ""}`).join(", ")]);
+  assert.deepEqual(kurz(reihe, ["Adorf", "Bstadt|Hafen"]), [["Adorf", 1, true, ""], ["Bstadt", 4, false, "Altstadt 1, Hafen 2 x, Stadtteil offen 1"], ["Ort offen", 1, false, ""]]);
+  // Angehaktes lässt sich auch dann noch abhaken, wenn dort keine Wohnung mehr ist.
+  assert.deepEqual(kurz([reihe[0]], ["Cdorf", "Bstadt|Hafen"]), [["Adorf", 1, false, ""], ["Bstadt", 0, false, "Hafen 0 x"], ["Cdorf", 0, true, ""]]);
+  assert.deepEqual([hakenText([]), hakenText(["Bstadt|Hafen", "Adorf"]), hakenText(["Bstadt|Ort"])], ["", "Adorf und Hafen", "Stadtteil Ort"]);
+  assert.deepEqual([ortText({ ort: "Bstadt", stadtteil: "Ort" }), ortText({ ort: "Adorf" }), ortText({})], ["Bstadt, Stadtteil Ort", "Adorf", ""]);
 });
 
 test("Sommer: Dachgeschoss ist heiß, Klimaanlage und Rollläden helfen, der Grund steht dabei", () => {

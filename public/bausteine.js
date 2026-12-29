@@ -1,4 +1,4 @@
-import { FELD, STUFEN_WORT, TERMIN_ARTEN, dachText, stockText, warnungen, wertText } from "./gemeinsam.js";
+import { FELD, STUFEN_WORT, TERMIN_ARTEN, anOrten, dachText, hake, hakenText, ortsListe, stockText, warnungen, wertText } from "./gemeinsam.js";
 import { createContext, html, useContext, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 export const Kontext = createContext(null);
@@ -106,6 +106,21 @@ export function Wert({ w, name, leer = "eintragen", gross = false }) {
   else if (feld.lang) feldEingabe = html`<textarea ...${gemeinsam} rows="4" defaultValue=${wert || ""} onBlur=${(e) => speichern(e.target.value)} />`;
   else feldEingabe = html`<input ...${gemeinsam} type="text" inputmode=${feld.art === "zahl" ? "decimal" : "text"} placeholder=${feld.hilfe || ""} defaultValue=${feld.art === "zahl" && wert !== undefined ? String(wert).replace(".", ",") : wert || ""} onBlur=${(e) => speichern(e.target.value)} />`;
   return html`<span class="wert-eingabe">${feldEingabe}${fehler && html`<em role="alert">${fehler}</em>`}</span>`;
+}
+
+// Orte zum Anhaken. Die Auswahl gilt in allen Listen und bleibt auf diesem Gerät.
+export function Orte({ liste }) {
+  const { haken, setHaken, setTeileOffen, teileOffen } = useApp();
+  const orte = ortsListe(liste, haken);
+  const mitTeilen = orte.filter((o) => o.teile.length);
+  if (orte.length < 2 && !mitTeilen.length && !haken.length) return null;
+  const anzahl = anOrten(liste, haken).length;
+  const feld = (o) => html`<label key=${o.key}><input type="checkbox" checked=${o.an} onChange=${() => setHaken(hake(haken, o.key))} /><span>${o.name}</span><small>${o.anzahl}</small></label>`;
+  return html`<div class="orte nicht-drucken" role="group" aria-label="Orte zum Anhaken">
+    <div>${orte.map(feld)}${!teileOffen && mitTeilen.flatMap((o) => o.teile.filter((t) => t.an)).map(feld)}${mitTeilen.length > 0 && html`<button type="button" class="textknopf auf" aria-expanded=${teileOffen} onClick=${() => setTeileOffen(!teileOffen)}>Stadtteile<${Icon} name="rechts" size=${16} /></button>`}</div>
+    ${teileOffen && mitTeilen.map((o) => html`<div key=${o.key} role="group" aria-label=${`Stadtteile von ${o.name}`}><b>${o.name}:</b>${o.teile.map(feld)}</div>`)}
+    ${haken.length > 0 && anzahl < liste.length && html`<p role="status"><span>${anzahl ? html`<b>${anzahl} von ${liste.length} Wohnungen</b>, nur ${hakenText(haken)}` : `Hier gibt es gerade keine Wohnung in ${hakenText(haken)}`}</span><button type="button" class="textknopf" onClick=${() => setHaken([])}>Alle Orte zeigen</button></p>`}
+  </div>`;
 }
 
 // Dachgeschoss zuerst und eigens markiert, dann die übrigen Warnungen.

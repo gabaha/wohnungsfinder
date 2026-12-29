@@ -24,7 +24,7 @@ import { bildTyp, holeBilder, holeInserat, kannSofort } from "./lib/import.js";
 import { zeichneGrundriss } from "./lib/grundriss.js";
 import { pruefeInserate } from "./lib/pruefen.js";
 import { createStore } from "./lib/store.js";
-import { berechneWege, sucheAdresse } from "./lib/wege.js";
+import { berechneWege, stadtteilVon, sucheAdresse } from "./lib/wege.js";
 import { FELDER, euro, nochPruefen, punkte, qmText, rangliste, stockKurz, warnungen } from "./public/gemeinsam.js";
 
 const [befehl, ...rest] = process.argv.slice(2);
@@ -54,8 +54,10 @@ async function wege(w) {
   // Ohne Hausnummer-Treffer liegt der Kartenpunkt des Inserats meist näher als die Straßenmitte.
   const karteBesser = ort && !ort.genau && Number.isFinite(w.lat) && Math.hypot((ort.lat - w.lat) * 111, (ort.lon - w.lon) * 74) < 1.5;
   const punkt = ort && !karteBesser ? [ort.lat, ort.lon] : [w.lat, w.lon];
-  if (ort) Object.assign(felder, { lat: punkt[0], lon: punkt[1], stadtteil: w.stadtteil || (karteBesser ? undefined : ort.stadtteil) || undefined });
+  if (ort) Object.assign(felder, { lat: punkt[0], lon: punkt[1] });
   if (!punkt.every(Number.isFinite)) throw new Error("Weder Adresse noch Koordinaten bekannt.");
+  // Ohne Stadtteil fehlt die Wohnung beim Anhaken der Orte.
+  felder.stadtteil = w.stadtteil || (!karteBesser && ort?.stadtteil) || (await stadtteilVon(punkt).catch(() => "")) || undefined;
   const zentrum = e.zentren[w.ort] || Object.entries(e.zentren).find(([name]) => String(w.ort || "").includes(name))?.[1];
   const { felder: zeiten, extras } = await berechneWege(punkt, { zentrum, ziele: e.ziele, aerzte: e.aerzte });
   const andere = (w.extras || []).filter((x) => !extras.some((y) => y.name === x.name));

@@ -1,6 +1,6 @@
-import { Preis, Punkte, StatusWahl, Tabelle, eckdaten, warmHinweis } from "./ansichten.js";
-import { Icon, Link, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
-import { ABZUG, FELD, FELDER, GRUPPEN, VOR_ORT, alltagListe, euro, kartenBild, kartenLink, klimaListe, nurUngefaehr, punkte, qmText, wegLink, wegeListe, wertText, zentrumVon } from "./gemeinsam.js";
+import { Preis, Punkte, StatusWahl, eckdaten, warmHinweis } from "./ansichten.js";
+import { Icon, Link, Orte, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
+import { ABZUG, FELD, FELDER, GRUPPEN, VOR_ORT, alltagListe, anOrten, euro, hakenText, kartenBild, kartenLink, klimaListe, nurUngefaehr, ortText, punkte, qmText, wegLink, wegeListe, wertText, zentrumVon } from "./gemeinsam.js";
 import { html, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 async function verkleinern(datei) {
@@ -193,7 +193,7 @@ export function Detail({ w, rang }) {
   return html`<article class="detail">
     <button class="zurueck" onClick=${() => (history.state?.innen ? history.back() : gehe(w.liste === "neu" ? "/neu" : "/"))}><${Icon} name="links" />Zurück</button>
     <header class="detail-kopf">
-      <div>${rang ? html`<span class="rang">${rang}</span>` : ""}<h1><${Wert} w=${w} name="titel" gross /></h1><p class="ort">${[w.ort, w.stadtteil].filter(Boolean).join(", ")}</p></div>
+      <div>${rang ? html`<span class="rang">${rang}</span>` : ""}<h1><${Wert} w=${w} name="titel" gross /></h1><p class="ort">${ortText(w)}</p></div>
       <div class="detail-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${wertung} /></div>
     </header>
     ${w.liste === "neu" && html`<div class="meldung-block"><p>Diese Wohnung ist ein neuer Fund und noch nicht in der Rangliste.</p><button class="knopf haupt" onClick=${nimm}><${Icon} name="plus" />In die Rangliste</button></div>`}
@@ -234,7 +234,7 @@ export function Detail({ w, rang }) {
 function Blatt({ w, rang }) {
   const zeige = ["warm", "mieteInfo", "einmalig", !w.einmalig && "kaution", "flaeche", "raeume", "kueche", "bad", "einstieg", "waschmaschine", "freiInfo", "abstell", "stock", "lift", "parkenInfo", "heizung", "adresse", "zuFuss", "bergaufInfo", "freiAb", "befristung", "anbieter", "telefon", "email"].filter(Boolean)
     .map((k) => (k === "zuFuss" ? ["Zu Fuß", wegeListe(w).map(([ziel, n]) => `${ziel} ${n} min`).join(", ")] : [FELD[k].label, wertText(FELD[k], w[k])])).filter(([, wert]) => wert);
-  return html`<article class="blatt"><header><span class="rang">${rang}</span><div><h2>${w.titel}</h2><p>${[w.ort, w.stadtteil].filter(Boolean).join(", ")}</p></div><div class="preis"><strong>${w.warm ? euro(w.warm) : "Preis offen"}</strong><span>${[warmHinweis(w), qmText(w)].filter(Boolean).join(", ")}</span></div></header>
+  return html`<article class="blatt"><header><span class="rang">${rang}</span><div><h2>${w.titel}</h2><p>${ortText(w)}</p></div><div class="preis"><strong>${w.warm ? euro(w.warm) : "Preis offen"}</strong><span>${[warmHinweis(w), qmText(w)].filter(Boolean).join(", ")}</span></div></header>
     ${w.kurz && html`<p class="fazit">${w.kurz}</p>`}
     <ul class="blatt-klima">${klimaListe(w).slice(0, 3).map((z) => html`<li key=${z.key}><b>${z.titel}: ${z.kurz}.</b> ${z.key !== "klima" && z.text}</li>`)}</ul>
     <div class="blatt-bilder">${fotos(w)[0] && html`<img src=${fotos(w)[0].url} alt="" />`}${plaene(w)[0] ? html`<img class="plan" src=${plaene(w)[0].url} alt="" />` : fotos(w)[1] && html`<img src=${fotos(w)[1].url} alt="" />`}</div>
@@ -248,10 +248,12 @@ const Merkzettel = ({ w }) => html`<article class="blatt merkzettel"><h2>Zur Bes
     <h3>Fragen</h3><ul class="kasten">${(w.fragen || []).filter((f) => !f.erledigt).map((f) => html`<li key=${f.text}>${f.text}</li>`)}</ul></article>`;
 
 export function Drucken({ reihe, nur }) {
-  const { daten } = useApp();
-  const auswahl = nur ? daten.wohnungen.filter((w) => w.id === nur).map((w) => ({ ...w, wertung: punkte(w, daten.einstellungen) })) : reihe.slice(0, 10);
+  const { daten, haken } = useApp();
+  const auswahl = nur ? daten.wohnungen.filter((w) => w.id === nur).map((w) => ({ ...w, wertung: punkte(w, daten.einstellungen) })) : anOrten(reihe, haken).slice(0, 10);
+  const wo = haken.length ? ` in ${hakenText(haken)}` : "";
   return html`<section class="drucken"><div class="kopfzeile nicht-drucken"><${Link} class="zurueck" href=${nur ? `/w/${nur}` : "/"}><${Icon} name="links" />Zurück<//><button class="knopf haupt" onClick=${() => print()}><${Icon} name="drucken" />Drucken oder als PDF sichern</button></div>
-    ${!nur && html`<div class="blatt deckblatt"><h1>${daten.einstellungen.titel}</h1><p>Die ${auswahl.length} besten Wohnungen, Stand ${new Date().toLocaleDateString("de-AT", { day: "numeric", month: "long", year: "numeric" })}</p>
-      <table><thead><tr><th>Wohnung</th><th>Punkte</th><th>Warmmiete</th><th>Fläche</th><th>Pro m²</th><th>Stock</th><th>Sommer</th><th>Winter</th><th>Zentrum</th><th>Frei ab</th></tr></thead><tbody>${auswahl.map((w, i) => html`<tr key=${w.id}><th>${i + 1}. ${w.titel}<small>${w.ort}</small></th><td>${w.wertung.gesamt}</td><td>${w.warm ? euro(w.warm) : "offen"}</td><td>${w.flaeche ? `${w.flaeche.toLocaleString("de-AT")} m²` : "offen"}</td><td>${qmText(w).replace("/m²", "") || "offen"}</td><td>${wertText(FELD.stock, w.stock) || "offen"}</td>${klimaListe(w).slice(0, 2).map((z) => html`<td key=${z.key}>${z.kurz}</td>`)}<td>${w.gehZentrum ? `${w.gehZentrum} min` : "offen"}</td><td>${w.freiAb || "offen"}</td></tr>`)}</tbody></table></div>`}
+    ${!nur && html`<div class="filter"><${Orte} liste=${reihe} /></div>`}
+    ${!nur && auswahl.length > 0 && html`<div class="blatt deckblatt"><h1>${daten.einstellungen.titel}</h1><p>${auswahl.length === 1 ? "Eine Wohnung" : `Die ${auswahl.length} besten Wohnungen`}${wo}, Stand ${new Date().toLocaleDateString("de-AT", { day: "numeric", month: "long", year: "numeric" })}</p>
+      <table><thead><tr><th>Wohnung</th><th>Punkte</th><th>Warmmiete</th><th>Fläche</th><th>Pro m²</th><th>Stock</th><th>Sommer</th><th>Winter</th><th>Zentrum</th><th>Frei ab</th></tr></thead><tbody>${auswahl.map((w) => html`<tr key=${w.id}><th>${w.rang}. ${w.titel}<small>${ortText(w)}</small></th><td>${w.wertung.gesamt}</td><td>${w.warm ? euro(w.warm) : "offen"}</td><td>${w.flaeche ? `${w.flaeche.toLocaleString("de-AT")} m²` : "offen"}</td><td>${qmText(w).replace("/m²", "") || "offen"}</td><td>${wertText(FELD.stock, w.stock) || "offen"}</td>${klimaListe(w).slice(0, 2).map((z) => html`<td key=${z.key}>${z.kurz}</td>`)}<td>${w.gehZentrum ? `${w.gehZentrum} min` : "offen"}</td><td>${w.freiAb || "offen"}</td></tr>`)}</tbody></table></div>`}
     ${auswahl.map((w) => html`<${Blatt} key=${w.id} w=${w} rang=${reihe.findIndex((x) => x.id === w.id) + 1 || "–"} />${nur && html`<${Merkzettel} w=${w} />`}`)}</section>`;
 }

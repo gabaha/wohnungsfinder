@@ -403,15 +403,53 @@ export function rangliste(wohnungen, einstellungen = STANDARD) {
     .filter((w) => w.liste === "auswahl")
     .map((w) => ({ ...w, wertung: punkte(w, einstellungen) }))
     .sort((a, b) => b.wertung.gesamt - a.wertung.gesamt || (a.warm || 1e6) - (b.warm || 1e6) || a.titel.localeCompare(b.titel, "de-AT"));
-  if (einstellungen.reihenfolge !== "eigen") return liste;
+  // Der Platz bleibt gleich, auch wenn eine Liste nur einen Teil der Wohnungen zeigt.
+  const mitRang = (reihe) => reihe.map((w, i) => ({ ...w, rang: i + 1 }));
+  if (einstellungen.reihenfolge !== "eigen") return mitRang(liste);
   const fest = liste.filter((w) => typeof w.position === "number").sort((a, b) => a.position - b.position);
   // Neue Wohnungen reihen sich nach Punkten in die eigene Reihenfolge ein.
   for (const w of liste.filter((x) => typeof x.position !== "number")) {
     const stelle = fest.findIndex((x) => x.wertung.gesamt < w.wertung.gesamt);
     fest.splice(stelle < 0 ? fest.length : stelle, 0, w);
   }
-  return fest;
+  return mitRang(fest);
 }
+
+// Orte zum Anhaken: Ein Haken steht für einen ganzen Ort ("Musterstadt") oder einen Stadtteil ("Musterstadt|Altstadt").
+// Ohne Haken sind alle Orte gemeint.
+const ortVon = (w) => String(w.ort || "").replace(/^(?:A-)?\d{4} /, "").trim();
+const teilVon = (w) => `${ortVon(w)}|${w.stadtteil || ""}`;
+// Mancher Stadtteil heißt wirklich „Ort“.
+const teilName = (teil) => (teil === "Ort" ? "Stadtteil Ort" : teil);
+export const ortText = (w) => [w.ort, teilName(w.stadtteil)].filter(Boolean).join(", ");
+export const anOrten = (liste, haken) => (haken.length ? liste.filter((w) => haken.includes(ortVon(w)) || haken.includes(teilVon(w))) : liste);
+
+// Ein Stadtteil ersetzt den Haken beim ganzen Ort und umgekehrt.
+export function hake(haken, key) {
+  if (haken.includes(key)) return haken.filter((h) => h !== key);
+  const [ort] = key.split("|");
+  return [...haken.filter((h) => (key.includes("|") ? h !== ort : h.split("|")[0] !== ort)), key];
+}
+
+// Alle Orte einer Liste mit Anzahl. Angehaktes bleibt stehen, auch wenn es dort gerade nichts gibt.
+export function ortsListe(liste, haken = []) {
+  const zahl = new Map();
+  const zaehle = (key, n) => zahl.set(key, (zahl.get(key) || 0) + n);
+  for (const w of liste) { zaehle(ortVon(w), 1); zaehle(teilVon(w), 1); }
+  for (const h of haken) { zaehle(h.split("|")[0], 0); zaehle(h, 0); }
+  const eintrag = (key, name) => ({ key, name, anzahl: zahl.get(key), an: haken.includes(key) });
+  const nachName = (a, b) => (!a.key.split("|").at(-1)) - (!b.key.split("|").at(-1)) || a.name.localeCompare(b.name, "de-AT");
+  const keys = [...zahl.keys()];
+  return keys.filter((k) => !k.includes("|")).map((ort) => {
+    const teile = keys.filter((k) => k.includes("|") && k.split("|")[0] === ort).map((k) => eintrag(k, teilName(k.split("|")[1]) || "Stadtteil offen")).sort(nachName);
+    // Ein einziger Stadtteil wäre dasselbe wie der ganze Ort.
+    return { ...eintrag(ort, ort || "Ort offen"), teile: teile.length > 1 || teile.some((t) => t.an) ? teile : [] };
+  }).sort(nachName);
+}
+
+const aufzaehlung = new Intl.ListFormat("de-AT", { type: "conjunction" });
+// "Adorf und Hafen", leer ohne Haken.
+export const hakenText = (haken) => aufzaehlung.format(ortsListe([], haken).flatMap((o) => [o, ...o.teile]).filter((x) => x.an).map((x) => x.name));
 
 // Nummer der Wohnung aus dem Link, zum Beispiel ?id=123 oder ?apartment_id=123.
 export const linkNummer = (url) => [...url.searchParams].find(([k, v]) => !/^(utm_|fbclid|gclid)/i.test(k) && (/(^|_)(id|expose)$/i.test(k) || /^\d{4,}$/.test(v)))?.[1] || "";

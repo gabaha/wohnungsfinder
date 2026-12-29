@@ -10,6 +10,7 @@ Die Seite läuft auf dem eigenen Rechner. Wohnungen, Fotos und Notizen liegen in
 - **Karte** von Google Maps bei jeder Wohnung, ein Tipp öffnet die App. Dazu Gehzeiten zu Zentrum, Supermarkt, Hausarzt und Apotheke, die Steigung am Weg und die Hochwasserzone.
 - **Sommer und Winter**: Wird es heiß, hält es warm, und warum? Ein Dachgeschoss ohne Klimaanlage ist eigens markiert.
 - **Bequem und sicher**: Prüfliste für das Wohnen im Alter, von den Stufen bis zur Dusche, mit Merkzettel für die Besichtigung.
+- **Orte zum Anhaken**: nur bestimmte Orte oder Stadtteile zeigen, in allen Listen und im Ausdruck. Die Auswahl merkt sich jedes Gerät für sich.
 - **Vergleich** der Top 10 als Tabelle, mit Preis pro m² und Markierung des besten Werts.
 - **Link einfügen**: Eckdaten und Fotos von willhaben sind sofort da.
 - **Online-Prüfung**: einmal am Tag, ob die Inserate noch da sind und ob sich der Preis geändert hat.

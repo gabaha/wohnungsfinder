@@ -86,7 +86,22 @@ main.leer-seite { padding-left: var(--rand); padding-right: var(--rand); }
 .ueberblick a:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .naechster { background: var(--gelb); }
 .neue { background: var(--enns-hell); }
-.filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 20px; }
+.filter { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 16px; margin-bottom: 20px; }
+.filter:empty { display: none; }
+/* Orte zum Anhaken */
+.orte { display: grid; flex: 1 1 420px; gap: 10px; }
+.orte > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.orte > div > b { flex-basis: 100%; }
+.orte p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.orte p .textknopf { padding-left: 0; }
+.orte label { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 6px 13px 6px 10px; border: 1px solid #8b9a92; border-radius: 6px; background: #fff; font-weight: 600; line-height: 1.25; cursor: pointer; }
+.orte label:hover { border-color: var(--enns); }
+.orte label:has(:checked) { border-color: var(--enns); background: var(--enns-hell); box-shadow: inset 0 0 0 1px var(--enns); }
+.orte label:focus-within { outline: 3px solid var(--enns); outline-offset: 2px; }
+.orte label :focus-visible { outline: 0; }
+.orte .auf { padding: 6px 8px; }
+.orte .auf .icon { transform: rotate(90deg); }
+.orte .auf[aria-expanded=true] .icon { transform: rotate(-90deg); }
 
 /* Wohnung in einer Liste */
 .karten { display: grid; gap: 18px; }
@@ -426,6 +441,10 @@ dialog::backdrop { background: #14201bb0; }
   .streifen, .bilder > .knoepfe { grid-column: 1; }
   .block { padding: 18px 16px; }
   .umschalter { display: flex; width: 100%; }
+  .orte { flex-basis: 100%; }
+  /* Zwei nebeneinander, lange Namen bekommen mehr Platz */
+  .orte label { flex: 0 0 calc(50% - 4px); min-width: fit-content; gap: 8px; padding: 6px 9px; }
+  .orte label small { margin-left: auto; }
   .umschalter button { flex: 1; padding: 6px; font-size: 16px; }
   .tabelle { margin: 0 calc(-1 * var(--rand)); border-radius: 0; border-left: 0; border-right: 0; }
   .tabelle tbody th { padding: 12px 8px; }

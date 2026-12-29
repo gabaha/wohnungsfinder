@@ -17,6 +17,14 @@ async function rufe(methode, weg, daten) {
   return inhalt;
 }
 
+// Angehakte Orte merkt sich jedes Gerät für sich.
+function gemerkteOrte() {
+  try {
+    const orte = JSON.parse(localStorage.getItem("orte"));
+    return Array.isArray(orte) ? orte.filter((o) => typeof o === "string") : [];
+  } catch { return []; }
+}
+
 const SEITEN = [["/", "Rangliste", "liste"], ["/vergleich", "Vergleich", "tabelle"], ["/neu", "Neu", "funke"], ["/termine", "Termine", "kalender"]];
 const rollhoehen = new Map();
 
@@ -27,6 +35,8 @@ function App() {
   const [dialog, setDialog] = useState("");
   const [meldung, setMeldung] = useState(null);
   const [person, setPersonWert] = useState(() => localStorage.getItem("person") || "");
+  const [haken, setHakenWert] = useState(gemerkteOrte);
+  const [teileOffen, setTeileOffen] = useState(false);
   const uhr = useRef();
   const rolle = useRef(null);
   const aktuell = useRef(null);
@@ -82,6 +92,7 @@ function App() {
     rolle.current = ziel.includes("#") ? ziel.split("#")[1] : 0;
     setOrt(location.pathname + location.search);
   }, []);
+  const setHaken = useCallback((orte) => { localStorage.setItem("orte", JSON.stringify(orte)); setHakenWert(orte); }, []);
   const setPerson = useCallback((name) => { localStorage.setItem("person", name); setPersonWert(name); }, []);
 
   useEffect(() => {
@@ -121,7 +132,7 @@ function App() {
   if (!daten) return html`<p class="laden">${fehler || "Wohnungen werden geladen …"}</p>`;
   const neue = daten.wohnungen.filter((w) => w.liste === "neu").length;
   let inhalt;
-  if (id) inhalt = wohnung ? html`<${Detail} key=${id} w=${wohnung} rang=${reihe.indexOf(wohnung) + 1} />` : html`<section class="leer-seite"><h1>Nicht gefunden</h1><p>Diese Wohnung gibt es nicht mehr.</p><${Link} class="knopf haupt" href="/">Zur Rangliste<//></section>`;
+  if (id) inhalt = wohnung ? html`<${Detail} key=${id} w=${wohnung} rang=${wohnung.rang} />` : html`<section class="leer-seite"><h1>Nicht gefunden</h1><p>Diese Wohnung gibt es nicht mehr.</p><${Link} class="knopf haupt" href="/">Zur Rangliste<//></section>`;
   else if (pfad === "/vergleich") inhalt = html`<${Vergleich} reihe=${reihe} />`;
   else if (pfad === "/neu") inhalt = html`<${Neu} />`;
   else if (pfad === "/termine") inhalt = html`<${Termine} />`;
@@ -129,7 +140,7 @@ function App() {
   else if (pfad === "/drucken") inhalt = html`<${Drucken} reihe=${reihe} nur=${new URLSearchParams(ort.split("?")[1]).get("nur")} />`;
   else inhalt = html`<${Rangliste} reihe=${reihe} />`;
 
-  return html`<${Kontext.Provider} value=${{ aendern, daten, einstellung, gehe, melde, neuLaden, oeffne: setDialog, ordne, person, rufe, setPerson, uebernimm, zuruecknehmen }}>
+  return html`<${Kontext.Provider} value=${{ aendern, daten, einstellung, gehe, haken, melde, neuLaden, oeffne: setDialog, ordne, person, rufe, setHaken, setPerson, setTeileOffen, teileOffen, uebernimm, zuruecknehmen }}>
     <header class="leiste"><div>
       <${Link} class="marke" href="/">${daten.einstellungen.titel}<//>
       <nav aria-label="Seiten">${SEITEN.map(([ziel, text, icon]) => html`<${Link} key=${ziel} href=${ziel} aria-current=${pfad === ziel ? "page" : null}><${Icon} name=${icon} size=${22} /><span>${text}</span>${ziel === "/neu" && neue > 0 && html`<b class="zahl">${neue}<span class="versteckt"> neue</span></b>`}<//>`)}</nav>

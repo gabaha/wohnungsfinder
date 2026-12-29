@@ -77,10 +77,14 @@ function App() {
     const zurueck = () => { rolle.current = rollhoehen.get(location.pathname) ?? 0; setOrt(location.pathname + location.search); };
     const sichtbar = () => { if (!document.hidden) neuLaden(); };
     history.scrollRestoration = "manual";
+    // Schon angemeldet: den Code aus dem geteilten Link nicht in der Adresszeile stehen lassen.
+    const ohneCode = () => { if (location.hash.startsWith("#code=")) history.replaceState(history.state, "", location.pathname + location.search); };
+    ohneCode();
+    addEventListener("hashchange", ohneCode);
     if (location.hash) rolle.current = location.hash.slice(1);
     addEventListener("popstate", zurueck);
     document.addEventListener("visibilitychange", sichtbar);
-    return () => { removeEventListener("popstate", zurueck); document.removeEventListener("visibilitychange", sichtbar); };
+    return () => { removeEventListener("popstate", zurueck); removeEventListener("hashchange", ohneCode); document.removeEventListener("visibilitychange", sichtbar); };
   }, []);
 
   const arbeitet = Boolean(daten?.wohnungen.some(wirdAufbereitet) || daten?.auftraege.some((a) => ["offen", "in_arbeit"].includes(a.status)));

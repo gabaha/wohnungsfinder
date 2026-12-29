@@ -30,7 +30,7 @@ let offen, zu, adresse, adresseCode;
 const starte = (app) => new Promise((r) => { const s = http.createServer(app).listen(0, "127.0.0.1", () => r(s)); });
 before(async () => {
   offen = await starte(createApp({ store, abruf }));
-  zu = await starte(createApp({ store, code: "geheimer-code", abruf }));
+  zu = await starte(createApp({ store, code: "geheimer-code", einladung: "https://example.org/#code=geheimer-code", abruf }));
   adresse = `http://127.0.0.1:${offen.address().port}`;
   adresseCode = `http://127.0.0.1:${zu.address().port}`;
 });
@@ -143,6 +143,45 @@ test("Mit Zugangscode ist ohne Code nichts zu sehen", async () => {
   assert.equal((await melde("falsch")).status, 403);
   const cookie = (await melde("geheimer-code")).headers.get("set-cookie").split(";")[0];
   assert.equal((await fetch(`${adresseCode}/api/alles`, { headers: { Cookie: cookie } })).status, 200);
+});
+
+test("Über den geteilten Link: bearbeiten ja, freie Aufträge und fremde Seiten nein", async () => {
+  const kopf = { Origin: adresseCode, "Content-Type": "application/json" };
+  const angemeldet = await fetch(`${adresseCode}/api/anmelden`, { method: "POST", headers: kopf, body: JSON.stringify({ code: "geheimer-code" }) });
+  kopf.Cookie = angemeldet.headers.get("set-cookie").split(";")[0];
+  const aussen = async (methode, weg, daten) => {
+    const antwort = await fetch(adresseCode + weg, { method: methode, headers: kopf, body: methode === "GET" ? undefined : JSON.stringify(daten) });
+    return { status: antwort.status, ...(await antwort.json()) };
+  };
+  const alles = await aussen("GET", "/api/alles");
+  assert.deepEqual([alles.aussen, alles.teilbar], [true, true]);
+  assert.equal((await aussen("GET", "/api/teilen")).link, "https://example.org/#code=geheimer-code");
+  assert.equal((await fetch(`${adresseCode}/api/teilen`)).status, 401);
+
+  const [fremd] = (await aussen("POST", "/api/wohnungen", { links: "https://fremde-seite.example/wohnung/1" })).ergebnis;
+  assert.equal(store.wohnung(fremd.id).auftraege.length, 0);
+  assert.equal((await aussen("POST", `/api/wohnungen/${fremd.id}/portfolio`, {})).status, 403);
+  assert.equal((await aussen("POST", `/api/wohnungen/${fremd.id}/wunsch`, { text: "x" })).status, 403);
+  assert.equal((await aussen("POST", "/api/wunsch", { text: "x" })).status, 403);
+  assert.equal((await aussen("PATCH", `/api/wohnungen/${fremd.id}`, { werte: { links: [] } })).status, 403);
+  assert.equal((await aussen("PATCH", `/api/wohnungen/${fremd.id}`, { werte: { kurz: "Schön" } })).wohnung.kurz, "Schön");
+
+  const [bekannt] = (await aussen("POST", "/api/wohnungen", { links: "https://www.wag.at/wohnung/7" })).ergebnis;
+  assert.equal(store.wohnung(bekannt.id).auftraege[0].art, "portfolio");
+  assert.equal((await aussen("PATCH", `/api/wohnungen/${bekannt.id}`, { werte: { url: "https://fremde-seite.example/" } })).status, 403);
+
+  // Zu Hause freigeben geht.
+  assert.equal((await rufe("POST", `/api/wohnungen/${fremd.id}/portfolio`, {})).status, 201);
+});
+
+test("Eingang ohne Code nimmt nichts aus dem Internet an, falsche Codes werden gebremst", async () => {
+  assert.equal((await fetch(`${adresse}/api/alles`, { headers: { "Tailscale-Funnel-Request": "?1" } })).status, 403);
+  const melde = (code, von) => fetch(`${adresseCode}/api/anmelden`, { method: "POST", headers: { Origin: adresseCode, "X-Forwarded-For": von }, body: JSON.stringify({ code }) });
+  for (let i = 0; i < 10; i += 1) assert.equal((await melde("falsch", "192.0.2.1")).status, 403);
+  assert.equal((await melde("geheimer-code", "192.0.2.1")).status, 429);
+  assert.equal((await melde("geheimer-code", "192.0.2.2")).status, 200);
+  const ueberHttps = await fetch(`${adresseCode}/api/anmelden`, { method: "POST", headers: { Origin: adresseCode, "X-Forwarded-For": "192.0.2.2", "X-Forwarded-Proto": "https" }, body: JSON.stringify({ code: "geheimer-code" }) });
+  assert.match(ueberHttps.headers.get("set-cookie"), /HttpOnly; Secure; SameSite=Lax/);
 });
 
 test("Sicherung lässt sich vollständig zurückspielen", () => {

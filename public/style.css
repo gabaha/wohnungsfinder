@@ -71,6 +71,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 32px var(--rand) calc(64px + 
 .hinweis { max-width: 68ch; margin-bottom: 16px; color: var(--tinte-2); }
 .ruhig { padding: 28px 24px; border: 1px dashed #8b9a92; border-radius: 6px; }
 .leer-seite { max-width: 60ch; padding: 48px 0; }
+main.leer-seite { padding-left: var(--rand); padding-right: var(--rand); }
 .leer-seite p { margin: 16px 0 24px; }
 .tag { display: flex; align-items: baseline; gap: 12px; margin: 32px 0 14px; }
 
@@ -137,6 +138,10 @@ progress.offen::-moz-progress-bar { background: #a9b7b0; }
 .stand-termin select, .stand-zusage select { background: var(--gelb-hell); }
 .termin-marke { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 12px; border-radius: 4px; background: var(--gelb); color: var(--tinte); font-weight: 600; text-decoration: none; }
 .verschieben { display: flex; margin-left: auto; }
+
+.teilen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; margin: 32px 0 0; }
+.teilen > div:first-child { flex: 1 1 340px; max-width: 64ch; }
+.teilen p { margin-top: 4px; color: var(--tinte-2); }
 
 /* Vergleich */
 .tabelle { position: relative; border: 1px solid var(--linie); border-radius: 8px; background: #fff; overflow: auto; -webkit-overflow-scrolling: touch; }
@@ -344,9 +349,11 @@ dialog::backdrop { background: #14201bb0; }
   .leiste nav .zahl { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 20px; padding: 0 5px; font-size: 13px; line-height: 20px; }
   .karte { display: flex; flex-direction: column; }
   .bildpaar { min-height: 0; height: 206px; }
-  .karte-zahlen { padding: 14px 16px 0; }
-  .karte-text { padding: 10px 16px 16px; }
-  .karte footer { padding: 10px 16px; }
+  .karte-zahlen { order: 1; gap: 12px; padding: 14px 16px 0; }
+  .karte-zahlen .preis { flex: 0 1 auto; }
+  .karte-zahlen .punkte { flex: 0 1 150px; min-width: 0; }
+  .karte-text { order: 2; padding: 10px 16px 16px; }
+  .karte footer { order: 3; padding: 10px 16px; }
   .bilder { grid-template-columns: 1fr; }
   .bild-gross { height: 270px; }
   .riss-gross { height: 340px; }

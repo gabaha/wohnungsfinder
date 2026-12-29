@@ -12,3 +12,11 @@ formular.addEventListener("submit", async (e) => {
     fehler.hidden = false;
   }
 });
+
+// Der geteilte Link bringt den Code mit: gleich anmelden und ihn aus der Adresszeile entfernen.
+const ausLink = new URLSearchParams(location.hash.slice(1)).get("code");
+if (ausLink) {
+  history.replaceState(null, "", location.pathname + location.search);
+  formular.elements.code.value = ausLink;
+  formular.requestSubmit();
+}

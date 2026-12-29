@@ -29,9 +29,20 @@ Danach läuft die Seite auf http://127.0.0.1:3340.
 | `WOHNUNG_DATA_DIR` | Ordner für Datenbank, Fotos und Sicherungen | `./daten` |
 | `PORT` | Port der Seite, nur auf diesem Rechner erreichbar | `3340` |
 | `WOHNUNG_HOSTS` | erlaubte Adressen hinter einem Proxy, mit Beistrich getrennt | alle |
-| `WOHNUNG_AUSSEN_PORT` und `WOHNUNG_CODE` | zweiter Eingang mit Zugangscode (mindestens 8 Zeichen) | aus |
+| `WOHNUNG_AUSSEN_PORT` | Port für den zweiten Eingang mit Zugangscode | aus |
+| `WOHNUNG_CODE` | Zugangscode dafür, mindestens 8 Zeichen | aus |
+| `WOHNUNG_AUSSEN_HOSTS` | erlaubte Adressen für den zweiten Eingang | alle |
+| `WOHNUNG_LINK` | Adresse, die im geteilten Link steht | aus |
 
 **Wichtig:** Der erste Eingang hat keine Anmeldung. Stelle ihn nur in ein privates Netz, etwa über Tailscale. Für einen Link nach außen ist der zweite Eingang mit Zugangscode gedacht.
+
+## Mit der Familie teilen
+
+Der zweite Eingang lässt nur Geräte mit Zugangscode herein. Er braucht eine öffentliche Adresse mit https, zum Beispiel über Tailscale Funnel oder einen Cloudflare Tunnel. Unter der Rangliste gibt es dann einen Knopf, der den Link samt Code verschickt. Der Code steht hinter dem `#`, dieser Teil bleibt im Browser und wird an keinen Server übertragen.
+
+Über den geteilten Link kann man alles ansehen und bearbeiten. Zwei Dinge gehen nur im eigenen Netz, weil sie ein Dienst auf dem Rechner ausführt: freie Aufträge und Portfolios von unbekannten Seiten.
+
+`deploy/github-pages/index.html` ist eine kleine Startseite für GitHub Pages. Sie prüft, ob der eigene Rechner erreichbar ist, und öffnet dann den Wohnungsfinder. So bleibt der Link gleich, auch wenn sich die Adresse dahinter ändert.
 
 `deploy/wohnungsfinder.service` ist eine Vorlage für systemd.
 

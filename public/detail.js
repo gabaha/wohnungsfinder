@@ -145,9 +145,9 @@ function Auftraege({ w }) {
   const helfer = daten.einstellungen.helfer;
   const [text, setText] = useState("");
   const senden = async (weg, inhalt) => { try { uebernimm(await rufe("POST", `/api/wohnungen/${w.id}/${weg}`, inhalt)); setText(""); } catch (f) { melde(f.message); } };
-  return html`<section class="block nicht-drucken" id="auftrag"><h2>Auftrag an ${helfer}</h2>
-    <form class="notiz-neu" onSubmit=${(e) => { e.preventDefault(); if (text.trim()) senden("wunsch", { text }); }}><textarea rows="2" maxlength="2000" aria-label=${`Auftrag an ${helfer}`} placeholder="z. B. Skizze mit Möbeln zeichnen, Heizkosten schätzen, Weg zum Hausarzt berechnen" value=${text} onInput=${(e) => setText(e.target.value)} />
-      <div class="knoepfe"><button class="knopf haupt" disabled=${!text.trim()}><${Icon} name="funke" size=${18} />Auftrag senden</button><button type="button" class="textknopf" disabled=${wirdAufbereitet(w)} onClick=${() => senden("portfolio", {})}>Portfolio neu erstellen</button></div></form>
+  return html`<section class="block nicht-drucken" id="auftrag"><h2>${daten.aussen ? "Portfolio" : `Auftrag an ${helfer}`}</h2>
+    ${daten.aussen ? html`<button type="button" class="knopf" disabled=${wirdAufbereitet(w)} onClick=${() => senden("portfolio", {})}><${Icon} name="funke" size=${18} />Neu erstellen lassen</button>` : html`<form class="notiz-neu" onSubmit=${(e) => { e.preventDefault(); if (text.trim()) senden("wunsch", { text }); }}><textarea rows="2" maxlength="2000" aria-label=${`Auftrag an ${helfer}`} placeholder="z. B. Skizze mit Möbeln zeichnen, Heizkosten schätzen, Weg zum Hausarzt berechnen" value=${text} onInput=${(e) => setText(e.target.value)} />
+      <div class="knoepfe"><button class="knopf haupt" disabled=${!text.trim()}><${Icon} name="funke" size=${18} />Auftrag senden</button><button type="button" class="textknopf" disabled=${wirdAufbereitet(w)} onClick=${() => senden("portfolio", {})}>Portfolio neu erstellen</button></div></form>`}
     ${w.auftraege.length > 0 && html`<ul class="auftraege">${w.auftraege.map((a) => html`<li key=${a.id}><b class=${a.status}>${AUFTRAG[a.status]}</b><time>${zeitText(a.erstellt)}</time><p>${a.art === "portfolio" ? "Portfolio erstellen" : a.text}</p>${a.antwort && html`<p class="antwort-text">${a.antwort}</p>`}</li>`)}</ul>`}
   </section>`;
 }
@@ -167,6 +167,8 @@ export function Detail({ w, rang }) {
   async function loesche() {
     try { uebernimm(await rufe("DELETE", `/api/wohnungen/${w.id}`, {})); gehe("/"); melde(`„${w.titel}“ gelöscht.`, () => aendern(w, { liste: "auswahl" })); } catch (f) { melde(f.message); }
   }
+  const wartet = w.quelle === "link" && !w.auftraege.some((a) => a.art === "portfolio");
+  async function starte() { try { uebernimm(await rufe("POST", `/api/wohnungen/${w.id}/portfolio`, {})); } catch (f) { melde(f.message); } }
   async function nimm() { try { uebernimm(await rufe("POST", `/api/wohnungen/${w.id}/uebernehmen`, {})); } catch (f) { melde(f.message); } }
   return html`<article class="detail">
     <button class="zurueck" onClick=${() => (history.state?.innen ? history.back() : gehe(w.liste === "neu" ? "/neu" : "/"))}><${Icon} name="links" />Zurück</button>
@@ -177,6 +179,7 @@ export function Detail({ w, rang }) {
     ${w.liste === "neu" && html`<div class="meldung-block"><p>Diese Wohnung ist ein neuer Fund und noch nicht in der Rangliste.</p><button class="knopf haupt" onClick=${nimm}><${Icon} name="plus" />In die Rangliste</button></div>`}
     ${["archiv", "papierkorb"].includes(w.liste) && html`<div class="meldung-block"><p>Diese Wohnung ist im Archiv.</p><button class="knopf haupt" onClick=${() => aendern(w, { liste: "auswahl" })}><${Icon} name="zurueck" />Zurückholen</button></div>`}
     ${wirdAufbereitet(w) && html`<div class="meldung-block arbeit" role="status"><${Icon} name="funke" size=${24} /><p><b>${daten.einstellungen.helfer} arbeitet daran.</b> Neue Angaben erscheinen hier von selbst.</p></div>`}
+    ${wartet && html`<div class="meldung-block"><p>${daten.aussen ? "Diese Seite ist noch nicht freigegeben. Das Portfolio startet, sobald es jemand zu Hause bestätigt." : `Dieser Link kam über die geteilte Seite. Soll ${daten.einstellungen.helfer} das Portfolio erstellen?`}</p>${!daten.aussen && html`<button class="knopf haupt" onClick=${starte}><${Icon} name="funke" size=${18} />Portfolio erstellen</button>`}</div>`}
     ${letzter?.status === "fehler" && html`<div class="meldung-block schlecht"><p><b>Nicht geschafft:</b> ${letzter.antwort}</p></div>`}
     <div class="detail-leiste"><${StatusWahl} w=${w} />${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${17} /></a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />Karte</a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div>
     ${warnung.length > 0 && html`<ul class="warnungen">${warnung.map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`}

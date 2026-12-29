@@ -1,6 +1,6 @@
 import { Dialog, Icon, Link, Termin, fotos, kartenLink, naechsterTermin, plaene, tagText, terminText, useApp, wirdAufbereitet } from "./bausteine.js";
 import { KRITERIEN, STATUS, STATUS_ENDE, euro, monateBis, ohneUmbruch, preisText, punkte, qmPreis, qmText, sterneSchnitt, stockKurz, warnungen, wertText, FELD } from "./gemeinsam.js";
-import { html, useState } from "./vendor/preact-htm.js";
+import { html, useEffect, useState } from "./vendor/preact-htm.js";
 
 const komma = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
 export const warmHinweis = (w) => (w.warm ? { geschaetzt: "warm, geschätzt", unklar: "Heizung unklar", inserat: "warm" }[w.warmArt] || "warm" : "");
@@ -77,6 +77,18 @@ function Karte({ w, rang, verschieben }) {
   </article>`;
 }
 
+// Einladung für die Familie: Der Link öffnet die Seite auf jedem Handy, der Code ist schon dabei.
+function Teilen() {
+  const { daten, melde, rufe } = useApp();
+  const [link, setLink] = useState("");
+  // Vorab laden, weil Safari das Teilen nur direkt beim Tippen erlaubt.
+  useEffect(() => { rufe("GET", "/api/teilen").then((x) => setLink(x.link)).catch(() => {}); }, []);
+  const kopiere = async () => { try { await navigator.clipboard.writeText(link); melde("Link kopiert."); } catch { melde("Kopieren hat nicht geklappt."); } };
+  const teile = () => navigator.share({ title: daten.einstellungen.titel, url: link }).catch((f) => { if (f.name !== "AbortError") kopiere(); });
+  return html`<section class="block teilen nicht-drucken"><div><h2>Mit der Familie teilen</h2><p>Der Link öffnet diese Seite auf jedem Handy, ohne App. Der Zugangscode steckt schon drin, also bitte nur an die Familie schicken.</p></div>
+    <div class="knoepfe">${navigator.share && html`<button class="knopf haupt" disabled=${!link} onClick=${teile}><${Icon} name="laden" size=${18} />Link schicken</button>`}<button class=${`knopf ${navigator.share ? "" : "haupt"}`} disabled=${!link} onClick=${kopiere}>Link kopieren</button></div></section>`;
+}
+
 export function Rangliste({ reihe }) {
   const { daten, einstellung, gehe, melde, neuLaden, oeffne, rufe } = useApp();
   const [ort, setOrt] = useState("");
@@ -108,6 +120,7 @@ export function Rangliste({ reihe }) {
       const verschieben = eigen ? Object.assign((r) => verschiebe(w, r), { letzte: i === sichtbar.length - 1 }) : null;
       return html`<${Karte} key=${w.id} w=${w} rang=${reihe.indexOf(w) + 1} verschieben=${verschieben} />`;
     })}</div>
+    ${daten.teilbar && html`<${Teilen} />`}
   </section>`;
 }
 

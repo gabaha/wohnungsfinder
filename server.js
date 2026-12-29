@@ -4,7 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { bildTyp, holeBilder, holeInserat, kannSofort } from "./lib/import.js";
+import { bekanntesPortal, bildTyp, holeBilder, holeInserat, kannSofort } from "./lib/import.js";
 import { Eingabefehler, createStore } from "./lib/store.js";
 import { TERMIN_ARTEN, linksAus } from "./public/gemeinsam.js";
 
@@ -12,6 +12,7 @@ const OEFFENTLICH = path.join(path.dirname(fileURLToPath(import.meta.url)), "pub
 const TYPEN = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".pdf": "application/pdf", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 const MAX_JSON = 512 * 1024;
 const MAX_BILD = 15 * 1024 * 1024;
+const AUFTRAEGE_AUSSEN = 40;
 const SEITEN = /^\/(?:|vergleich|neu|termine|archiv|drucken|w\/[a-z0-9]+)$/;
 
 const erster = (wert) => String(Array.isArray(wert) ? wert[0] : wert || "").split(",")[0].trim();
@@ -57,10 +58,13 @@ function kalenderDatei(termin, w, adresse) {
   return zeilen.map((z) => z.match(/.{1,60}/gsu).join("\r\n ")).join("\r\n") + "\r\n";
 }
 
-export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) {
+// Ohne Code ist es der Eingang für das private Netz, mit Code der Eingang von außen.
+// Von außen geht alles außer freien Aufträgen, denn die führt ein Dienst auf diesem Rechner aus.
+export function createApp({ store, code = "", hosts = [], einladung = "", abruf = fetch } = {}) {
+  const aussen = Boolean(code);
   const schluessel = code ? crypto.createHash("sha256").update(`wohnungsfinder:${code}`).digest() : null;
   const ausweis = schluessel ? crypto.createHmac("sha256", schluessel).update("zugang").digest("hex") : "";
-  const fehlversuche = [];
+  const fehlversuche = new Map();
   const erlaubteHosts = new Set(hosts.map((h) => h.toLowerCase()));
 
   const gleich = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -79,7 +83,7 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
   function sendeDatei(req, res, basis, name, kopf = {}) {
     const datei = path.join(basis, name);
     if (!datei.startsWith(basis + path.sep) || !fs.existsSync(datei) || !fs.statSync(datei).isFile()) return sende(res, 404, { fehler: "Nicht gefunden." });
-    const marke = `"${fs.statSync(datei).mtimeMs.toString(36)}"`;
+    const marke = `"${name.replace(/\W/g, "")}-${fs.statSync(datei).mtimeMs.toString(36)}"`;
     if (req.headers["if-none-match"] === marke) { res.writeHead(304, { ETag: marke, ...kopf }); return res.end(); }
     return sende(res, 200, fs.readFileSync(datei), TYPEN[path.extname(datei)] || "application/octet-stream", { "Cache-Control": "no-cache", ETag: marke, ...kopf });
   }
@@ -95,15 +99,36 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
 
   async function anmelden(req, res) {
     const jetzt = Date.now();
-    while (fehlversuche.length && fehlversuche[0] < jetzt - 15 * 60000) fehlversuche.shift();
-    if (fehlversuche.length >= 20) return sende(res, 429, { fehler: "Zu viele Versuche. Bitte in 15 Minuten noch einmal." });
+    const wer = erster(req.headers["x-forwarded-for"]) || req.socket.remoteAddress;
+    for (const [k, zeiten] of fehlversuche) {
+      const frisch = zeiten.filter((t) => t > jetzt - 15 * 60000);
+      if (frisch.length) fehlversuche.set(k, frisch); else fehlversuche.delete(k);
+    }
+    const alle = [...fehlversuche.values()].reduce((n, z) => n + z.length, 0);
+    if ((fehlversuche.get(wer)?.length || 0) >= 10 || alle >= 300) return sende(res, 429, { fehler: "Zu viele Versuche. Bitte in 15 Minuten noch einmal." });
     const { code: eingabe } = JSON.parse((await lies(req, 2000)).toString("utf8") || "{}");
     const probe = crypto.createHmac("sha256", crypto.createHash("sha256").update(`wohnungsfinder:${String(eingabe || "").trim()}`).digest()).update("zugang").digest("hex");
     if (!gleich(probe, ausweis)) {
-      fehlversuche.push(jetzt);
+      fehlversuche.set(wer, [...(fehlversuche.get(wer) || []), jetzt]);
       return sende(res, 403, { fehler: "Der Code stimmt nicht." });
     }
-    return sende(res, 200, { ok: true }, undefined, { "Set-Cookie": `zugang=${ausweis}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax` });
+    const sicher = erster(req.headers["x-forwarded-proto"]) === "https" ? " Secure;" : "";
+    return sende(res, 200, { ok: true }, undefined, { "Set-Cookie": `zugang=${ausweis}; Path=/; Max-Age=31536000; HttpOnly;${sicher} SameSite=Lax` });
+  }
+
+  const darfPortfolio = (url) => !aussen || (bekanntesPortal(url) && store.auftraegeHeute() < AUFTRAEGE_AUSSEN);
+  function portfolio(w) {
+    if (!darfPortfolio(w.url)) throw new Eingabefehler("Das geht über den geteilten Link nur bei bekannten Immobilienseiten.", 403);
+    store.auftragNeu(w.id, "portfolio");
+  }
+  function nurInnen() {
+    if (aussen) throw new Eingabefehler("Das geht nur im eigenen Netz, nicht über den geteilten Link.", 403);
+  }
+  // Was der Dienst später liest, lässt sich von außen nicht umlenken.
+  function pruefeAussen(werte) {
+    if (!aussen) return;
+    if (["links", "inseratText", "inseratTitel"].some((k) => Object.hasOwn(werte || {}, k))) nurInnen();
+    if (werte?.url && !bekanntesPortal(werte.url)) throw new Eingabefehler("Über den geteilten Link gehen nur Links zu bekannten Immobilienseiten.", 403);
   }
 
   async function ausLinks(links) {
@@ -126,7 +151,7 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
           console.error("Sofort-Import:", f.message);
         }
       }
-      store.auftragNeu(w.id, "portfolio");
+      if (darfPortfolio(url)) store.auftragNeu(w.id, "portfolio");
       ergebnis.push({ id: w.id, titel: store.wohnung(w.id).titel, vorhanden: false });
     }
     return ergebnis;
@@ -135,7 +160,7 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
   function uebernehmen(w) {
     store.aendern(w.id, { liste: "auswahl" });
     const erledigt = store.db.prepare("SELECT 1 FROM auftraege WHERE wohnung_id = ? AND art = 'portfolio' AND status = 'erledigt'").get(w.id);
-    if (!erledigt) store.auftragNeu(w.id, "portfolio");
+    if (!erledigt && darfPortfolio(w.url)) store.auftragNeu(w.id, "portfolio");
   }
 
   async function api(req, res, url) {
@@ -143,11 +168,12 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
     const [bereich, id, unter] = teile;
     if (req.method === "GET") {
       if (bereich === "alles") {
-        const daten = JSON.stringify(store.alles());
+        const daten = JSON.stringify({ ...store.alles(), aussen, teilbar: Boolean(einladung) });
         const marke = `"${crypto.createHash("sha1").update(daten).digest("base64url")}"`;
         if (req.headers["if-none-match"] === marke) { res.writeHead(304, { ETag: marke, "Cache-Control": "no-cache" }); return res.end(); }
         return sende(res, 200, JSON.parse(daten), undefined, { ETag: marke, "Cache-Control": "no-cache" });
       }
+      if (bereich === "teilen" && einladung) return sende(res, 200, { link: einladung });
       if (bereich === "termine" && id?.endsWith(".ics")) {
         const termin = store.termin(id.slice(0, -4));
         if (!termin) return sende(res, 404, { fehler: "Diesen Termin gibt es nicht mehr." });
@@ -189,7 +215,7 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
         const w = store.anlegen({ liste: "auswahl", quelle: "hand", titel: daten.titel, adresse: daten.adresse, ort: daten.ort, warm: daten.warm, flaeche: daten.flaeche });
         return sende(res, 201, { ergebnis: [{ id: w.id, titel: w.titel, vorhanden: false }] });
       }
-      case "PATCH wohnungen/:id": return sende(res, 200, { wohnung: store.aendern(id, daten.werte, daten.vorher) });
+      case "PATCH wohnungen/:id": pruefeAussen(daten.werte); return sende(res, 200, { wohnung: store.aendern(id, daten.werte, daten.vorher) });
       case "DELETE wohnungen/:id": return sende(res, 200, { wohnung: store.aendern(id, { liste: "papierkorb" }) });
       case "POST wohnungen/:id/uebernehmen": {
         const w = store.wohnung(id);
@@ -197,9 +223,9 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
         uebernehmen(w);
         return sende(res, 200, { wohnung: store.wohnung(id) });
       }
-      case "POST wohnungen/:id/portfolio": store.auftragNeu(id, "portfolio"); return sende(res, 201, { wohnung: store.wohnung(id) });
-      case "POST wohnungen/:id/wunsch": store.auftragNeu(id, "wunsch", daten.text); return sende(res, 201, { wohnung: store.wohnung(id) });
-      case "POST wunsch": store.auftragNeu(null, "wunsch", daten.text); return sende(res, 201, { ok: true });
+      case "POST wohnungen/:id/portfolio": portfolio(store.wohnung(id) || {}); return sende(res, 201, { wohnung: store.wohnung(id) });
+      case "POST wohnungen/:id/wunsch": nurInnen(); store.auftragNeu(id, "wunsch", daten.text); return sende(res, 201, { wohnung: store.wohnung(id) });
+      case "POST wunsch": nurInnen(); store.auftragNeu(null, "wunsch", daten.text); return sende(res, 201, { ok: true });
       case "POST wohnungen/:id/notizen": return sende(res, 201, { wohnung: store.notizNeu(id, daten) });
       case "PATCH notizen/:id": return sende(res, 200, { wohnung: store.notizAendern(id, daten) });
       case "DELETE notizen/:id": return sende(res, 200, { wohnung: store.notizAendern(id, {}) });
@@ -219,6 +245,8 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
       const host = (erster(req.headers["x-forwarded-host"]) || erster(req.headers.host)).toLowerCase();
       if (erlaubteHosts.size && !erlaubteHosts.has(host)) return sende(res, 421, { fehler: "Unbekannte Adresse." });
       const url = new URL(req.url, `${erster(req.headers["x-forwarded-proto"]) || "http"}://${host || "localhost"}`);
+      // Schutz vor falscher Einrichtung: Der Eingang ohne Code nimmt nie Anfragen aus dem Internet an.
+      if (!aussen && req.headers["tailscale-funnel-request"]) return sende(res, 403, { fehler: "Nicht erlaubt." });
       if (url.pathname === "/gesund") return sende(res, 200, { ok: true });
       if (ausweis && url.pathname === "/api/anmelden" && req.method === "POST") return eigeneHerkunft(req) ? await anmelden(req, res) : sende(res, 403, { fehler: "Ungültige Herkunft." });
 
@@ -245,13 +273,14 @@ export function createApp({ store, code = "", hosts = [], abruf = fetch } = {}) 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const store = createStore();
   const port = Number(process.env.PORT || 3340);
-  const hosts = String(process.env.WOHNUNG_HOSTS || "").split(",").map((h) => h.trim()).filter(Boolean);
-  const erlaubt = hosts.length ? [...hosts, `localhost:${port}`, `127.0.0.1:${port}`] : [];
-  http.createServer(createApp({ store, hosts: erlaubt })).listen(port, "127.0.0.1", () => console.log(`Wohnungsfinder: http://127.0.0.1:${port}`));
-  // Zweiter Eingang für einen Link nach außen: nur mit Zugangscode.
   const aussen = Number(process.env.WOHNUNG_AUSSEN_PORT || 0);
-  const code = String(process.env.WOHNUNG_CODE || "");
-  if (aussen && code.length >= 8) http.createServer(createApp({ store, code, hosts: [...erlaubt, `127.0.0.1:${aussen}`] })).listen(aussen, "127.0.0.1", () => console.log(`Mit Zugangscode: http://127.0.0.1:${aussen}`));
+  const code = String(process.env.WOHNUNG_CODE || "").trim();
+  const hosts = (name, p) => { const h = String(process.env[name] || "").split(",").map((x) => x.trim()).filter(Boolean); return h.length ? [...h, `localhost:${p}`, `127.0.0.1:${p}`] : []; };
+  // Der Teil nach # bleibt im Browser und wird nie an einen Server übertragen.
+  const einladung = aussen && code.length >= 8 && process.env.WOHNUNG_LINK ? `${process.env.WOHNUNG_LINK}#code=${encodeURIComponent(code)}` : "";
+  http.createServer(createApp({ store, einladung, hosts: hosts("WOHNUNG_HOSTS", port) })).listen(port, "127.0.0.1", () => console.log(`Wohnungsfinder: http://127.0.0.1:${port}`));
+  // Zweiter Eingang für einen Link nach außen: nur mit Zugangscode.
+  if (aussen && code.length >= 8) http.createServer(createApp({ store, code, einladung, hosts: hosts("WOHNUNG_AUSSEN_HOSTS", aussen) })).listen(aussen, "127.0.0.1", () => console.log(`Mit Zugangscode: http://127.0.0.1:${aussen}`));
   const sichere = () => { try { store.sicherung(); } catch (f) { console.error("Sicherung:", f.message); } };
   sichere();
   setInterval(sichere, 6 * 3600 * 1000).unref();

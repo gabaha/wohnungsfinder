@@ -1,0 +1,219 @@
+import { Preis, Punkte, StatusWahl, Tabelle, eckdaten, warmHinweis } from "./ansichten.js";
+import { Icon, Link, Sterne, Termin, TerminFormular, Textliste, Wert, fotos, kartenLink, plaene, useApp, wirdAufbereitet, zeitText } from "./bausteine.js";
+import { ABZUG, FELD, FELDER, GRUPPEN, euro, punkte, qmText, warnungen, wertText } from "./gemeinsam.js";
+import { html, useEffect, useRef, useState } from "./vendor/preact-htm.js";
+
+async function verkleinern(datei) {
+  if (datei.type === "application/pdf") return datei;
+  const url = URL.createObjectURL(datei);
+  try {
+    const bild = await new Promise((gut, schlecht) => { const i = new Image(); i.onload = () => gut(i); i.onerror = schlecht; i.src = url; });
+    const faktor = Math.min(1, 2000 / Math.max(bild.naturalWidth, bild.naturalHeight));
+    const flaeche = document.createElement("canvas");
+    flaeche.width = Math.round(bild.naturalWidth * faktor);
+    flaeche.height = Math.round(bild.naturalHeight * faktor);
+    const stift = flaeche.getContext("2d");
+    stift.fillStyle = "#fff";
+    stift.fillRect(0, 0, flaeche.width, flaeche.height);
+    stift.drawImage(bild, 0, 0, flaeche.width, flaeche.height);
+    return await new Promise((r) => flaeche.toBlob(r, "image/jpeg", 0.87));
+  } catch {
+    return datei;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function Hochladen({ w, art, text }) {
+  const { melde, uebernimm } = useApp();
+  const [laeuft, setLaeuft] = useState(0);
+  async function lade(e) {
+    const dateien = [...e.target.files];
+    e.target.value = "";
+    setLaeuft(dateien.length);
+    for (const datei of dateien) {
+      try {
+        const inhalt = await verkleinern(datei);
+        const antwort = await fetch(`/api/wohnungen/${w.id}/bilder?art=${art}&titel=${encodeURIComponent(datei.type === "application/pdf" ? datei.name : "")}`, { method: "POST", headers: { "Content-Type": inhalt.type || "image/jpeg" }, body: inhalt });
+        const daten = await antwort.json();
+        if (!antwort.ok) throw new Error(daten.fehler);
+        uebernimm(daten);
+      } catch (f) { melde(`${datei.name}: ${f.message}`); }
+      setLaeuft((n) => n - 1);
+    }
+  }
+  return html`<label class=${`knopf ${laeuft ? "aus" : ""}`}><${Icon} name="laden" size=${18} />${laeuft ? `Noch ${laeuft} …` : text}<input class="versteckt" type="file" multiple accept=${art === "plan" ? "image/*,application/pdf" : "image/*"} disabled=${laeuft > 0} onChange=${lade} /></label>`;
+}
+
+function Lichtkasten({ w, start, zu }) {
+  const { melde, rufe, uebernimm } = useApp();
+  const ref = useRef();
+  const [id, setId] = useState(start);
+  const [nah, setNah] = useState(false);
+  const bilder = w.bilder.filter((b) => b.art !== "dokument");
+  const i = Math.max(0, bilder.findIndex((b) => b.id === id));
+  const bild = bilder[i];
+  const wisch = useRef(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => { if (!bild) zu(); }, [bild]);
+  if (!bild) return null;
+  const weiter = (n) => { setNah(false); setId(bilder[(i + n + bilder.length) % bilder.length].id); };
+  const mach = async (methode, daten, text, undo) => { try { uebernimm(await rufe(methode, `/api/bilder/${bild.id}`, daten)); if (text) melde(text, undo); } catch (f) { melde(f.message); } };
+  const loesche = () => { const weg = bild; const naechstes = bilder[i + 1] || bilder[i - 1]; if (naechstes) setId(naechstes.id); mach("DELETE", {}, "Bild gelöscht.", async () => uebernimm(await rufe("PATCH", `/api/bilder/${weg.id}`, { geloescht: false }))); };
+  return html`<dialog ref=${ref} class="lichtkasten" aria-label="Bilder" onCancel=${(e) => { e.preventDefault(); zu(); }} onKeyDown=${(e) => { if (e.key === "ArrowRight") weiter(1); if (e.key === "ArrowLeft") weiter(-1); }}>
+    <header><span>${i + 1} von ${bilder.length}${bild.titel ? `: ${bild.titel}` : ""}</span><button class="nur-icon" aria-label="Schließen" onClick=${zu}><${Icon} name="x" size=${26} /></button></header>
+    <div class=${`lk-bild ${nah ? "nah" : ""} ${bild.art === "plan" ? "hell" : ""}`} onTouchStart=${(e) => { wisch.current = e.touches.length === 1 && !nah ? e.touches[0].clientX : null; }} onTouchEnd=${(e) => { if (wisch.current === null) return; const weg = e.changedTouches[0].clientX - wisch.current; if (Math.abs(weg) > 60) weiter(weg < 0 ? 1 : -1); }}>
+      <img src=${bild.url} alt=${bild.titel || (bild.art === "plan" ? "Grundriss" : `Foto ${i + 1}`)} onClick=${() => setNah(!nah)} />
+    </div>
+    ${bilder.length > 1 && html`<button class="nur-icon lk-links" aria-label="Voriges Bild" onClick=${() => weiter(-1)}><${Icon} name="links" size=${30} /></button><button class="nur-icon lk-rechts" aria-label="Nächstes Bild" onClick=${() => weiter(1)}><${Icon} name="rechts" size=${30} /></button>`}
+    <footer><button onClick=${() => mach("PATCH", { titelbild: true }, bild.art === "plan" ? "Das ist jetzt der Haupt-Grundriss." : "Das ist jetzt das Titelbild.")}>Als Titelbild</button><button onClick=${() => mach("PATCH", { art: bild.art === "plan" ? "foto" : "plan" }, bild.art === "plan" ? "Zählt jetzt als Foto." : "Zählt jetzt als Grundriss.")}>${bild.art === "plan" ? "Ist kein Grundriss" : "Ist ein Grundriss"}</button><button onClick=${loesche}>Löschen</button></footer>
+  </dialog>`;
+}
+
+function Bilder({ w }) {
+  const [offen, setOffen] = useState(null);
+  const bilder = fotos(w);
+  const risse = plaene(w);
+  const dokumente = w.bilder.filter((b) => b.art === "dokument");
+  return html`<div class="bilder">
+    <div class="bild-gross">${bilder[0] ? html`<button onClick=${() => setOffen(bilder[0].id)} aria-label="Foto vergrößern"><img src=${bilder[0].url} alt=${`Foto von ${w.titel}`} /></button>` : html`<span class="kein-bild"><${Icon} name="bild" size=${36} />Noch kein Foto</span>`}</div>
+    <div class="riss-gross" id="grundriss">${risse[0] ? html`<button onClick=${() => setOffen(risse[0].id)} aria-label="Grundriss vergrößern"><img src=${risse[0].url} alt=${`Grundriss von ${w.titel}`} /></button>${risse[0].titel && risse[0].typ !== "image/svg+xml" && html`<p>${risse[0].titel}</p>`}` : html`<span class="kein-bild"><${Icon} name="plan" size=${36} />Noch kein Grundriss</span>`}</div>
+    ${bilder.length + risse.length > 2 && html`<div class="streifen">${[...bilder.slice(1), ...risse.slice(1)].map((b) => html`<button key=${b.id} class=${b.art} onClick=${() => setOffen(b.id)} aria-label=${b.art === "plan" ? "Weiterer Grundriss" : "Weiteres Foto"}><img src=${b.url} alt="" loading="lazy" /></button>`)}</div>`}
+    <div class="knoepfe"><${Hochladen} w=${w} art="foto" text="Fotos hinzufügen" /><${Hochladen} w=${w} art="plan" text="Grundriss hinzufügen" />${dokumente.map((d) => html`<a key=${d.id} href=${d.url} target="_blank" rel="noopener">${d.titel || "PDF"}<${Icon} name="extern" size=${16} /></a>`)}</div>
+    ${offen && html`<${Lichtkasten} w=${w} start=${offen} zu=${() => setOffen(null)} />`}
+  </div>`;
+}
+
+function Angaben({ w }) {
+  const { aendern, melde, zuruecknehmen } = useApp();
+  const [alle, setAlle] = useState(false);
+  const extras = w.extras || [];
+  const offen = FELDER.filter((f) => !wertText(f, w[f.key])).length;
+  const setzeExtras = (liste) => aendern(w, { extras: liste }).catch((f) => melde(f.message));
+  function dazu(e) {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    if (!String(f.get("name")).trim()) return;
+    setzeExtras([...extras, { name: f.get("name"), wert: f.get("wert") }]);
+    e.target.reset();
+  }
+  return html`<section class="block" id="angaben"><div class="block-kopf"><h2>Alle Angaben</h2><button class="textknopf" aria-expanded=${alle} onClick=${() => setAlle(!alle)}>${alle ? "Leere ausblenden" : `${offen} leere zeigen`}</button></div>
+    <p class="hinweis">Zum Ändern auf einen Wert tippen.</p>
+    <div class="gruppen">${GRUPPEN.map(([key, titel]) => {
+      const felder = FELDER.filter((f) => f.gruppe === key && (alle || wertText(f, w[f.key])));
+      if (!felder.length) return null;
+      return html`<div key=${key}><h3>${titel}</h3><dl>${felder.map((f) => html`<div key=${f.key}><dt>${f.label}</dt><dd><${Wert} w=${w} name=${f.key} /></dd></div>`)}</dl></div>`;
+    })}
+    <div><h3>Eigene Felder</h3><dl>${extras.map((x, i) => html`<div key=${x.name}><dt>${x.name}</dt><dd class="extra"><input aria-label=${x.name} defaultValue=${x.wert} onBlur=${(e) => { if (e.target.value !== x.wert) setzeExtras(extras.with(i, { ...x, wert: e.target.value })); }} /><button class="nur-icon klein" aria-label=${`${x.name} löschen`} onClick=${() => { setzeExtras(extras.toSpliced(i, 1)); melde("Feld gelöscht.", () => zuruecknehmen(w.id, { extras })); }}><${Icon} name="x" size=${16} /></button></dd></div>`)}</dl>
+      <form class="extra-neu" onSubmit=${dazu}><input name="name" maxlength="60" aria-label="Name des Feldes" placeholder="Feld, z. B. Haustiere" /><input name="wert" maxlength="300" aria-label="Wert" placeholder="Wert, z. B. erlaubt" /><button class="knopf klein">Hinzufügen</button></form></div>
+    </div></section>`;
+}
+
+function Fragen({ w }) {
+  const { aendern, melde, zuruecknehmen } = useApp();
+  const fragen = w.fragen || [];
+  const [entwurf, setEntwurf] = useState("");
+  const setze = (liste) => aendern(w, { fragen: liste }).catch((f) => melde(f.message));
+  return html`<section class="block" id="fragen"><h2>Noch zu klären</h2>
+    <ul class="fragen">${fragen.map((f, i) => html`<li key=${f.text} class=${f.erledigt ? "erledigt" : ""}>
+      <label><input type="checkbox" checked=${f.erledigt} onChange=${(e) => setze(fragen.with(i, { ...f, erledigt: e.target.checked }))} /><span>${f.text}</span></label>
+      <input class="antwort" aria-label=${`Antwort zu: ${f.text}`} placeholder="Antwort eintragen" defaultValue=${f.antwort} onBlur=${(e) => { const antwort = e.target.value.trim(); if (antwort !== f.antwort) setze(fragen.with(i, { ...f, antwort, erledigt: Boolean(antwort) || f.erledigt })); }} onKeyDown=${(e) => { if (e.key === "Enter") e.target.blur(); }} />
+      <button class="nur-icon klein" aria-label=${`Frage löschen: ${f.text}`} onClick=${() => { setze(fragen.toSpliced(i, 1)); melde("Frage gelöscht.", () => zuruecknehmen(w.id, { fragen })); }}><${Icon} name="x" size=${16} /></button></li>`)}
+      <li class="dazu"><form onSubmit=${async (e) => { e.preventDefault(); if (!entwurf.trim()) return; await setze([...fragen, { text: entwurf.trim(), antwort: "", erledigt: false }]); setEntwurf(""); }}><input aria-label="Neue Frage" placeholder="Neue Frage" maxlength="400" value=${entwurf} onInput=${(e) => setEntwurf(e.target.value)} />${entwurf.trim() && html`<button class="knopf klein">Hinzufügen</button>`}</form></li></ul></section>`;
+}
+
+function Notizen({ w }) {
+  const { daten, melde, person, rufe, setPerson, uebernimm } = useApp();
+  const [text, setText] = useState("");
+  const [aktiv, setAktiv] = useState("");
+  const personen = daten.einstellungen.personen;
+  const autor = personen.includes(person) ? person : personen[0] || "";
+  const mach = async (methode, weg, inhalt) => { try { uebernimm(await rufe(methode, weg, inhalt)); return true; } catch (f) { melde(f.message); return false; } };
+  return html`<section class="block" id="notizen"><h2>Notizen</h2>
+    <form class="notiz-neu" onSubmit=${async (e) => { e.preventDefault(); if (text.trim() && await mach("POST", `/api/wohnungen/${w.id}/notizen`, { autor, text })) setText(""); }}>
+      <textarea rows="3" maxlength="4000" aria-label="Neue Notiz" placeholder="Eindruck, Telefonat, Ideen …" value=${text} onInput=${(e) => setText(e.target.value)} />
+      <div class="knoepfe">${personen.length > 1 && html`<label class="von">Von<select value=${autor} onChange=${(e) => setPerson(e.target.value)}>${personen.map((n) => html`<option key=${n} value=${n} selected=${n === autor}>${n}</option>`)}</select></label>`}<button class="knopf haupt" disabled=${!text.trim()}>Notiz speichern</button></div>
+    </form>
+    ${w.notizen.map((n) => html`<article key=${n.id} class="notiz"><header><b>${n.autor || "Notiz"}</b><time>${zeitText(n.erstellt)}</time><button class="nur-icon klein" aria-label="Notiz ändern" onClick=${() => setAktiv(aktiv === n.id ? "" : n.id)}><${Icon} name="stift" size=${16} /></button><button class="nur-icon klein" aria-label="Notiz löschen" onClick=${async () => { if (await mach("DELETE", `/api/notizen/${n.id}`, {})) melde("Notiz gelöscht.", () => mach("POST", `/api/wohnungen/${w.id}/notizen`, { autor: n.autor, text: n.text })); }}><${Icon} name="weg" size=${16} /></button></header>
+      ${aktiv === n.id ? html`<form onSubmit=${async (e) => { e.preventDefault(); if (await mach("PATCH", `/api/notizen/${n.id}`, { text: new FormData(e.target).get("text") })) setAktiv(""); }}><textarea name="text" rows="4" aria-label="Notiz ändern" defaultValue=${n.text} ref=${(el) => el?.focus()} /><button class="knopf klein">Speichern</button></form>` : html`<p>${n.text}</p>`}</article>`)}
+  </section>`;
+}
+
+const AUFTRAG = { offen: "Wartet", in_arbeit: "In Arbeit", erledigt: "Erledigt", fehler: "Nicht geschafft" };
+function Auftraege({ w }) {
+  const { daten, melde, rufe, uebernimm } = useApp();
+  const helfer = daten.einstellungen.helfer;
+  const [text, setText] = useState("");
+  const senden = async (weg, inhalt) => { try { uebernimm(await rufe("POST", `/api/wohnungen/${w.id}/${weg}`, inhalt)); setText(""); } catch (f) { melde(f.message); } };
+  return html`<section class="block nicht-drucken" id="auftrag"><h2>Auftrag an ${helfer}</h2>
+    <form class="notiz-neu" onSubmit=${(e) => { e.preventDefault(); if (text.trim()) senden("wunsch", { text }); }}><textarea rows="2" maxlength="2000" aria-label=${`Auftrag an ${helfer}`} placeholder="z. B. Skizze mit Möbeln zeichnen, Heizkosten schätzen, Weg zum Hausarzt berechnen" value=${text} onInput=${(e) => setText(e.target.value)} />
+      <div class="knoepfe"><button class="knopf haupt" disabled=${!text.trim()}><${Icon} name="funke" size=${18} />Auftrag senden</button><button type="button" class="textknopf" disabled=${wirdAufbereitet(w)} onClick=${() => senden("portfolio", {})}>Portfolio neu erstellen</button></div></form>
+    ${w.auftraege.length > 0 && html`<ul class="auftraege">${w.auftraege.map((a) => html`<li key=${a.id}><b class=${a.status}>${AUFTRAG[a.status]}</b><time>${zeitText(a.erstellt)}</time><p>${a.art === "portfolio" ? "Portfolio erstellen" : a.text}</p>${a.antwort && html`<p class="antwort-text">${a.antwort}</p>`}</li>`)}</ul>`}
+  </section>`;
+}
+
+function PunkteDetail({ wertung }) {
+  const { oeffne } = useApp();
+  return html`<section class="block" id="punkte"><div class="block-kopf"><h2>Punkte</h2><button class="textknopf" onClick=${() => oeffne("einstellungen")}><${Icon} name="regler" size=${18} />Was ist wichtig?</button></div>
+    <ul class="wertung">${wertung.teile.filter((t) => t.gewicht).map((t) => html`<li key=${t.key}><span>${t.label}${t.gewicht >= 4 && html`<small>zählt stark</small>`}</span><progress max="1" value=${t.wert ?? 0.5} class=${t.offen ? "offen" : t.wert < 0.4 ? "schwach" : ""} /><b>${t.offen ? "offen" : `${Math.round(t.wert * 100)} %`}</b></li>`)}${wertung.abzuege.map((t) => html`<li key=${t} class="abzug"><span>${t}</span><b>−${ABZUG} Punkte</b></li>`)}</ul>
+    ${wertung.offen > 0 && html`<p class="hinweis">Offene Angaben zählen zur Hälfte, bis ihr sie eintragt.</p>`}</section>`;
+}
+
+export function Detail({ w, rang }) {
+  const { aendern, daten, gehe, melde, rufe, uebernimm } = useApp();
+  const wertung = w.wertung || punkte(w, daten.einstellungen);
+  const warnung = warnungen(w, daten.einstellungen);
+  const letzter = w.auftraege[0];
+  async function loesche() {
+    try { uebernimm(await rufe("DELETE", `/api/wohnungen/${w.id}`, {})); gehe("/"); melde(`„${w.titel}“ gelöscht.`, () => aendern(w, { liste: "auswahl" })); } catch (f) { melde(f.message); }
+  }
+  async function nimm() { try { uebernimm(await rufe("POST", `/api/wohnungen/${w.id}/uebernehmen`, {})); } catch (f) { melde(f.message); } }
+  return html`<article class="detail">
+    <button class="zurueck" onClick=${() => (history.state?.innen ? history.back() : gehe(w.liste === "neu" ? "/neu" : "/"))}><${Icon} name="links" />Zurück</button>
+    <header class="detail-kopf">
+      <div>${rang ? html`<span class="rang">${rang}</span>` : ""}<h1><${Wert} w=${w} name="titel" gross /></h1><p class="ort">${[w.ort, w.stadtteil].filter(Boolean).join(", ")}</p></div>
+      <div class="detail-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${wertung} /></div>
+    </header>
+    ${w.liste === "neu" && html`<div class="meldung-block"><p>Diese Wohnung ist ein neuer Fund und noch nicht in der Rangliste.</p><button class="knopf haupt" onClick=${nimm}><${Icon} name="plus" />In die Rangliste</button></div>`}
+    ${["archiv", "papierkorb"].includes(w.liste) && html`<div class="meldung-block"><p>Diese Wohnung ist im Archiv.</p><button class="knopf haupt" onClick=${() => aendern(w, { liste: "auswahl" })}><${Icon} name="zurueck" />Zurückholen</button></div>`}
+    ${wirdAufbereitet(w) && html`<div class="meldung-block arbeit" role="status"><${Icon} name="funke" size=${24} /><p><b>${daten.einstellungen.helfer} arbeitet daran.</b> Neue Angaben erscheinen hier von selbst.</p></div>`}
+    ${letzter?.status === "fehler" && html`<div class="meldung-block schlecht"><p><b>Nicht geschafft:</b> ${letzter.antwort}</p></div>`}
+    <div class="detail-leiste"><${StatusWahl} w=${w} />${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${17} /></a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />Karte</a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div>
+    ${warnung.length > 0 && html`<ul class="warnungen">${warnung.map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`}
+    <p class="fazit"><${Wert} w=${w} name="kurz" leer="Kurzes Fazit eintragen" /></p>
+    <ul class="eckdaten gross">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>
+    <${Bilder} w=${w} />
+    <div class="zwei-spalten"><div>
+      <section class="block"><h2>Vorteile</h2><${Textliste} w=${w} name="vorteile" neu="Vorteil hinzufügen" zeichen="plus" /></section>
+      <section class="block"><h2>Nachteile</h2><${Textliste} w=${w} name="nachteile" neu="Nachteil hinzufügen" zeichen="minus" /></section>
+      <${Fragen} w=${w} />
+    </div><div>
+      <section class="block" id="termine"><h2>Termine</h2>${w.termine.map((t) => html`<${Termin} key=${t.id} t=${t} />`)}<${TerminFormular} w=${w} /></section>
+      <section class="block"><h2>Eure Sterne</h2><${Sterne} w=${w} /></section>
+      <${Notizen} w=${w} />
+    </div></div>
+    <${Angaben} w=${w} />
+    <div class="zwei-spalten"><${PunkteDetail} wertung=${wertung} /><${Auftraege} w=${w} /></div>
+    ${(w.links || []).length > 0 && html`<section class="block"><h2>Unterlagen</h2><ul class="unterlagen">${w.links.map((l) => html`<li key=${l.url}><a href=${l.url} target="_blank" rel="noopener">${l.titel}<${Icon} name="extern" size=${16} /></a></li>`)}</ul></section>`}
+    ${w.inseratText && html`<details class="block"><summary>Originaltext aus dem Inserat</summary><p class="originaltext">${w.inseratText}</p></details>`}
+    <footer class="detail-fuss"><span>Eingetragen ${zeitText(w.gefunden)}, geändert ${zeitText(w.geaendert)}</span><button class="textknopf rot" onClick=${loesche}><${Icon} name="weg" size=${18} />Wohnung löschen</button></footer>
+  </article>`;
+}
+
+function Blatt({ w, rang }) {
+  const zeige = ["warm", "mieteInfo", "einmalig", "kaution", "flaeche", "raeume", "kueche", "bad", "freiInfo", "abstell", "stock", "lift", "parkenInfo", "heizung", "hwb", "adresse", "gehZentrum", "gehEinkauf", "gehApotheke", "gehBus", "freiAb", "befristung", "anbieter", "telefon", "email"].map((k) => FELD[k]).filter((f) => wertText(f, w[f.key]) && !(f.key === "kaution" && w.einmalig));
+  return html`<article class="blatt"><header><span class="rang">${rang}</span><div><h2>${w.titel}</h2><p>${[w.ort, w.stadtteil].filter(Boolean).join(", ")}</p></div><div class="preis"><strong>${w.warm ? euro(w.warm) : "Preis offen"}</strong><span>${[warmHinweis(w), qmText(w)].filter(Boolean).join(", ")}</span></div></header>
+    ${w.kurz && html`<p class="fazit">${w.kurz}</p>`}
+    <div class="blatt-bilder">${fotos(w)[0] && html`<img src=${fotos(w)[0].url} alt="" />`}${plaene(w)[0] ? html`<img class="plan" src=${plaene(w)[0].url} alt="" />` : fotos(w)[1] && html`<img src=${fotos(w)[1].url} alt="" />`}</div>
+    <div class="blatt-spalten"><div><h3>Vorteile</h3><ul class="plus">${(w.vorteile || []).map((t) => html`<li key=${t}>${t}</li>`)}</ul><h3>Nachteile</h3><ul class="minus">${(w.nachteile || []).map((t) => html`<li key=${t}>${t}</li>`)}</ul><h3>Noch zu klären</h3><ul class="kasten">${(w.fragen || []).filter((f) => !f.erledigt).map((f) => html`<li key=${f.text}>${f.text}</li>`)}</ul></div>
+      <dl>${zeige.map((f) => html`<div key=${f.key}><dt>${f.label}</dt><dd>${wertText(f, w[f.key])}</dd></div>`)}${(w.extras || []).map((x) => html`<div key=${x.name}><dt>${x.name}</dt><dd>${x.wert}</dd></div>`)}</dl></div></article>`;
+}
+
+export function Drucken({ reihe, nur }) {
+  const { daten } = useApp();
+  const auswahl = nur ? daten.wohnungen.filter((w) => w.id === nur).map((w) => ({ ...w, wertung: punkte(w, daten.einstellungen) })) : reihe.slice(0, 10);
+  return html`<section class="drucken"><div class="kopfzeile nicht-drucken"><${Link} class="zurueck" href=${nur ? `/w/${nur}` : "/"}><${Icon} name="links" />Zurück<//><button class="knopf haupt" onClick=${() => print()}><${Icon} name="drucken" />Drucken oder als PDF sichern</button></div>
+    ${!nur && html`<div class="blatt deckblatt"><h1>${daten.einstellungen.titel}</h1><p>Die ${auswahl.length} besten Wohnungen, Stand ${new Date().toLocaleDateString("de-AT", { day: "numeric", month: "long", year: "numeric" })}</p>
+      <table><thead><tr><th>Wohnung</th><th>Punkte</th><th>Warmmiete</th><th>Fläche</th><th>Pro m²</th><th>Stock</th><th>Zentrum</th><th>Frei ab</th></tr></thead><tbody>${auswahl.map((w, i) => html`<tr key=${w.id}><th>${i + 1}. ${w.titel}<small>${w.ort}</small></th><td>${w.wertung.gesamt}</td><td>${w.warm ? euro(w.warm) : "offen"}</td><td>${w.flaeche ? `${w.flaeche.toLocaleString("de-AT")} m²` : "offen"}</td><td>${qmText(w).replace("/m²", "") || "offen"}</td><td>${wertText(FELD.stock, w.stock) || "offen"}</td><td>${w.gehZentrum ? `${w.gehZentrum} min` : "offen"}</td><td>${w.freiAb || "offen"}</td></tr>`)}</tbody></table></div>`}
+    ${auswahl.map((w) => html`<${Blatt} key=${w.id} w=${w} rang=${reihe.findIndex((x) => x.id === w.id) + 1 || "–"} />`)}</section>`;
+}

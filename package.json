@@ -1,0 +1,13 @@
+{
+  "name": "wohnungsfinder",
+  "version": "1.0.0",
+  "description": "Wohnungssuche für die Familie: Rangliste, Vergleich, Grundrisse, Besichtigungen und Notizen auf einer Seite",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

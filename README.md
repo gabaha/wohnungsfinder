@@ -1,0 +1,71 @@
+# Wohnungsfinder
+
+Eine kleine Website, mit der eine Familie gemeinsam eine Mietwohnung sucht. Alle Wohnungen stehen in einer Rangliste, jede mit Fotos, Grundriss, Kosten, Vor- und Nachteilen, Notizen und Besichtigungsterminen.
+
+Die Seite läuft auf dem eigenen Rechner. Wohnungen, Fotos und Notizen liegen in einem eigenen Datenordner und gehören nicht zu diesem Projekt.
+
+## Was sie kann
+
+- **Rangliste** nach Punkten oder in eigener Reihenfolge. Wie wichtig Miete, Lift, Lage und die anderen Kriterien sind, lässt sich einstellen.
+- **Vergleich** der Top 10 als Tabelle, mit Preis pro m² und Markierung des besten Werts.
+- **Link einfügen**: Eckdaten und Fotos von willhaben sind sofort da.
+- **Neu gefunden**: eigene Liste für die Funde einer automatischen Suche.
+- **Alles bearbeitbar**: Werte antippen und ändern, eigene Felder, Fotos und Grundrisse hochladen, Löschen rückgängig machen.
+- **Termine** mit Kalenderdatei und den offenen Fragen für die Besichtigung.
+- **Drucken**: eine Übersicht und danach jede Wohnung auf einer A4-Seite, auch als PDF.
+
+## Starten
+
+Benötigt wird nur Node.js ab Version 22.13. Es gibt keine weiteren Pakete und keinen Build.
+
+```sh
+npm start
+```
+
+Danach läuft die Seite auf http://127.0.0.1:3340.
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `WOHNUNG_DATA_DIR` | Ordner für Datenbank, Fotos und Sicherungen | `./daten` |
+| `PORT` | Port der Seite, nur auf diesem Rechner erreichbar | `3340` |
+| `WOHNUNG_HOSTS` | erlaubte Adressen hinter einem Proxy, mit Beistrich getrennt | alle |
+| `WOHNUNG_AUSSEN_PORT` und `WOHNUNG_CODE` | zweiter Eingang mit Zugangscode (mindestens 8 Zeichen) | aus |
+
+**Wichtig:** Der erste Eingang hat keine Anmeldung. Stelle ihn nur in ein privates Netz, etwa über Tailscale. Für einen Link nach außen ist der zweite Eingang mit Zugangscode gedacht.
+
+`deploy/wohnungsfinder.service` ist eine Vorlage für systemd.
+
+## Automatische Aufbereitung
+
+Eingefügte Links und Wünsche landen in einer Auftragsliste. Ein eigener Dienst oder Assistent kann sie über die Kommandozeile abarbeiten:
+
+```sh
+node cli.js gate                    # offene Aufträge holen
+node cli.js zeig <id>               # alle Angaben einer Wohnung
+node cli.js setz <id> felder.json   # Angaben eintragen
+node cli.js skizze <id> plan.json   # Grundriss aus einer Raumliste zeichnen
+node cli.js wege <id>               # Gehzeiten berechnen
+node cli.js fertig <auftrag> "Fertig."
+```
+
+`node cli.js` zeigt alle Befehle, `node cli.js felder` alle Felder. Ohne diesen Dienst funktioniert die Seite genauso, dann ergänzt man Grundriss sowie Vor- und Nachteile selbst.
+
+Gehzeiten brauchen ein Zentrum je Ort, eingetragen in der Tabelle `einstellungen` unter `zentren`, zum Beispiel `{"Musterstadt": [48.1, 14.2]}`.
+
+## Sicherung
+
+Alle sechs Stunden schreibt die Seite den Stand nach `sicherung/<Datum>.json` im Datenordner und behält die letzten 30 Tage. Zum Wiederherstellen den Ordner `bilder` in einen leeren Datenordner kopieren und die Sicherung einspielen:
+
+```sh
+WOHNUNG_DATA_DIR=./neu node cli.js wiederherstellen sicherung/2026-01-31.json
+```
+
+## Prüfen
+
+```sh
+npm test
+```
+
+## Quellen
+
+Karten- und Wegdaten: © OpenStreetMap-Mitwirkende. Schrift: Archivo (SIL Open Font License, siehe `public/fonts/OFL.txt`). Oberfläche: Preact und htm (MIT beziehungsweise Apache 2.0). Fotos und Texte aus Inseraten gehören den Anbietern und sind nur für die private Suche gedacht.

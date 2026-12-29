@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+
+import { zeichneGrundriss } from "../lib/grundriss.js";
+import { felderAus } from "../lib/import.js";
+import { createStore } from "../lib/store.js";
+import { STANDARD, inseratSchluessel, preisText, leseZahl, linksAus, monateBis, punkte, rangliste } from "../public/gemeinsam.js";
+import { createApp, wienNachUtc } from "../server.js";
+
+const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "wohnung-"));
+const store = createStore(ordner);
+const inserat = {
+  description: "Helle Wohnung", advertStatus: { id: "active" },
+  advertImageList: { advertImage: [{ referenceImageUrl: "https://cache.willhaben.at/a.jpg", description: "Foto" }, { referenceImageUrl: "https://cache.willhaben.at/b.jpg", description: "Grundriss Top 6" }] },
+  attributes: { attribute: Object.entries({
+    "RENTAL_PRICE/PER_MONTH": "523,3", "RENTAL_PRICE/TOTAL_ENCUMBRANCE": "693,52", "ESTATE_SIZE/LIVING_AREA": "52,64", NO_OF_ROOMS: "2", FLOOR: "1", ESTATE_PREFERENCE: "Keller | Fahrstuhl",
+    "LOCATION/ADDRESS_1": "Musterstrasse 8", "LOCATION/ADDRESS_2": "Musterstadt", COORDINATES: "48.03,14.41", AVAILABLE_DATE_FREETEXT: "2027-03-01", "DURATION/TERMLIMITTEXT": "5.0 Jahr(e)", "DURATION/HASTERMLIMIT": "befristet",
+    "ADDITIONAL_COST/DEPOSIT": "2.000,-", "CONTACT/PHONE": "0043123456789", DESCRIPTION: "<p>Sch&ouml;n &amp; hell</p><ul><li>Loggia</li></ul>",
+  }).map(([name, wert]) => ({ name, values: [wert] })) },
+};
+const seite = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { advertDetails: inserat } } })}</script>`;
+const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const abruf = async (url) => (String(url).includes("cache.") ? new Response(jpg) : new Response(seite));
+
+let offen, zu, adresse, adresseCode;
+const starte = (app) => new Promise((r) => { const s = http.createServer(app).listen(0, "127.0.0.1", () => r(s)); });
+before(async () => {
+  offen = await starte(createApp({ store, abruf }));
+  zu = await starte(createApp({ store, code: "geheimer-code", abruf }));
+  adresse = `http://127.0.0.1:${offen.address().port}`;
+  adresseCode = `http://127.0.0.1:${zu.address().port}`;
+});
+after(() => { offen.close(); zu.close(); store.close(); fs.rmSync(ordner, { recursive: true }); });
+const rufe = (methode, weg, daten, kopf = {}) => fetch(adresse + weg, { method: methode, headers: { Origin: adresse, "Content-Type": "application/json", ...kopf }, body: daten === undefined ? undefined : JSON.stringify(daten) });
+
+test("Zahlen, Links und Einzugsdaten werden verstanden", () => {
+  assert.deepEqual(["1.234,50", "693,52", "2122.6800000000003", "2.000,-", "750 €", "1.250", "abc", "-1"].map(leseZahl), [1234.5, 693.52, 2122.6800000000003, 2000, 750, 1250, null, -1]);
+  assert.deepEqual(linksAus("Will teilen: Wohnung https://www.willhaben.at/iad/x-123456789/, und https://a.at/b."), ["https://www.willhaben.at/iad/x-123456789/", "https://a.at/b"]);
+  assert.equal(inseratSchluessel("https://willhaben.at/iad/neuer-titel-1234567/?utm=1"), inseratSchluessel("https://www.willhaben.at/iad/alter-titel-1234567/"));
+  assert.notEqual(inseratSchluessel("https://lebensraeume.at/details/?id=1"), inseratSchluessel("https://lebensraeume.at/details/?id=2"));
+  const heute = new Date(2026, 11, 29);
+  assert.deepEqual(["sofort", "01.03.2027", "März 2027", "2. Quartal 2028", "nach Absprache", ""].map((t) => { const m = monateBis(t, heute); return m === null ? null : Math.round(m); }), [0, 2, 2, 15, null, null]);
+});
+
+test("Punkte: Offenes zählt halb, Sterne nur wenn vergeben, eigene Reihenfolge nimmt Neue auf", () => {
+  const gut = { warm: 600, stock: 0, stufen: "keine", schlafzimmer: "eigenes", gehZentrum: 5, parken: "inklusive", frei: "eigen", kueche: "ja", befristung: "unbefristet", freiAb: "sofort", kaution: 900, flaeche: 50, hwb: 30 };
+  assert.ok(punkte(gut).gesamt >= 95);
+  assert.equal(punkte({}).gesamt, 50);
+  assert.ok(punkte({ ...gut, sterne: { Mama: 1 } }).gesamt < punkte(gut).gesamt);
+  assert.ok(punkte({ ...gut, stufen: "treppe" }).gesamt < punkte(gut).gesamt);
+  assert.ok(punkte({ ...gut, stock: 3, lift: "nein" }).gesamt < punkte({ ...gut, stock: 3, lift: "ja" }).gesamt);
+  assert.equal(punkte({ ...gut, inserat: "offline" }).gesamt, punkte(gut).gesamt - 10);
+  const w = (id, position, warm) => ({ id, titel: id, liste: "auswahl", position, ...gut, warm });
+  const reihe = [w("a", 1, 900), w("b", 2, 700), w("neu", null, 560)];
+  assert.deepEqual(rangliste(reihe, STANDARD).map((x) => x.id), ["neu", "b", "a"]);
+  assert.deepEqual(rangliste(reihe, { ...STANDARD, reihenfolge: "eigen" }).map((x) => x.id), ["neu", "a", "b"]);
+});
+
+test("Preisänderung wird gemeldet", () => {
+  assert.equal(preisText({ mieteAlt: 750, inseratMiete: 699 }), "Preis gesenkt: 699 € statt 750 €");
+  assert.equal(preisText({ mieteAlt: 699, inseratMiete: 720 }), "Preis erhöht: 720 € statt 699 €");
+  assert.equal(preisText({ inseratMiete: 699 }), "");
+});
+
+test("Inserat wird in Felder übersetzt", () => {
+  const { felder, bilder } = felderAus(inserat, new Date(2026, 11, 29));
+  assert.deepEqual([felder.titel, felder.warm, felder.miete, felder.flaeche, felder.lift, felder.freiAb, felder.befristung, felder.kaution, felder.telefon], ["Musterstraße 8", 693.52, 523.3, 52.64, "ja", "01.03.2027", "5 Jahre", 2000, "+43 123456789"]);
+  assert.match(felder.inseratText, /Schön & hell\n+• Loggia/);
+  assert.deepEqual(bilder.map((b) => b.plan), [false, true]);
+});
+
+test("Link einfügen: Eckdaten sofort, Auftrag angelegt, zweites Mal kein Duplikat", async () => {
+  const links = "Will teilen: https://www.willhaben.at/iad/immobilien/d/wohnung-123456789/";
+  const erste = (await (await rufe("POST", "/api/wohnungen", { links })).json()).ergebnis[0];
+  assert.deepEqual([erste.titel, erste.vorhanden], ["Musterstraße 8", false]);
+  const zweite = (await (await rufe("POST", "/api/wohnungen", { links })).json()).ergebnis[0];
+  assert.deepEqual([zweite.id, zweite.vorhanden], [erste.id, true]);
+  for (let i = 0; i < 50 && store.wohnung(erste.id).bilder.length < 2; i += 1) await new Promise((r) => setTimeout(r, 20));
+  const w = store.wohnung(erste.id);
+  assert.deepEqual(w.bilder.map((b) => b.art), ["foto", "plan"]);
+  assert.equal(w.auftraege.filter((a) => a.art === "portfolio").length, 1);
+  assert.equal((await rufe("POST", "/api/wohnungen", { links: "kein Link" })).status, 400);
+});
+
+test("Gleichzeitiges Bearbeiten überschreibt nichts", async () => {
+  const w = store.anlegen({ titel: "Test", vorteile: ["hell"] });
+  assert.equal((await rufe("PATCH", `/api/wohnungen/${w.id}`, { werte: { vorteile: ["hell", "ruhig"] }, vorher: { vorteile: ["hell"] } })).status, 200);
+  assert.equal((await rufe("PATCH", `/api/wohnungen/${w.id}`, { werte: { vorteile: [] }, vorher: { vorteile: ["hell"] } })).status, 409);
+  assert.deepEqual(store.wohnung(w.id).vorteile, ["hell", "ruhig"]);
+  assert.equal((await rufe("PATCH", `/api/wohnungen/${w.id}`, { werte: { warm: "viel" } })).status, 400);
+  assert.equal((await rufe("PATCH", `/api/wohnungen/${w.id}`, { werte: { unfug: 1 } })).status, 400);
+});
+
+test("Status und Termine führen den Ablauf", () => {
+  const w = store.anlegen({ titel: "Ablauf" });
+  const mitTermin = store.terminNeu(w.id, { art: "besichtigung", beginn: "2027-01-02T15:00" });
+  assert.equal(mitTermin.status, "termin");
+  assert.equal(store.terminAendern(mitTermin.termine[0].id, { erledigt: true }).status, "besichtigt");
+  assert.equal(store.aendern(w.id, { status: "absage" }).liste, "archiv");
+  const zurueck = store.aendern(w.id, { liste: "auswahl" });
+  assert.deepEqual([zurueck.liste, zurueck.status], ["auswahl", "offen"]);
+  assert.throws(() => store.terminNeu(w.id, { art: "besichtigung", beginn: "morgen" }), /Datum/);
+});
+
+test("Kalenderzeit stimmt im Winter und im Sommer", () => {
+  assert.equal(wienNachUtc("2027-01-02T15:00").toISOString(), "2027-01-02T14:00:00.000Z");
+  assert.equal(wienNachUtc("2027-07-02T15:00").toISOString(), "2027-07-02T13:00:00.000Z");
+});
+
+test("Aufträge: nur einmal vergeben, hängengebliebene kommen zurück", () => {
+  store.db.exec("DELETE FROM auftraege");
+  const w = store.anlegen({ titel: "Auftrag" });
+  const a = store.auftragNeu(w.id, "wunsch", "Bitte prüfen");
+  assert.deepEqual(store.auftraegeHolen().map((x) => x.id), [a.id]);
+  assert.deepEqual(store.auftraegeHolen(), []);
+  store.db.prepare("UPDATE auftraege SET geaendert = '2020-01-01T00:00:00.000Z'").run();
+  assert.equal(store.auftraegeHolen().length, 1);
+  store.auftragEnde(a.id, "erledigt", "Fertig");
+  assert.equal(store.wohnung(w.id).auftraege[0].antwort, "Fertig");
+});
+
+test("Schreiben nur von der eigenen Seite, Bilder nur echte Bilder", async () => {
+  const w = store.anlegen({ titel: "Schutz" });
+  assert.equal((await rufe("PATCH", `/api/wohnungen/${w.id}`, { werte: { titel: "x" } }, { Origin: "https://fremd.example" })).status, 403);
+  const hoch = (inhalt, typ) => fetch(`${adresse}/api/wohnungen/${w.id}/bilder`, { method: "POST", headers: { Origin: adresse, "Content-Type": typ }, body: inhalt });
+  assert.equal((await hoch("<script>alert(1)</script>", "image/svg+xml")).status, 415);
+  const antwort = await hoch(jpg, "image/jpeg");
+  assert.equal(antwort.status, 201);
+  const bild = (await antwort.json()).wohnung.bilder[0];
+  assert.equal((await fetch(adresse + bild.url)).headers.get("content-type"), "image/jpeg");
+  assert.equal((await fetch(`${adresse}/bilder/..%2Fwohnungen.db`)).status, 404);
+  assert.equal((await fetch(`${adresse}/w/${w.id}`)).status, fs.existsSync(new URL("../public/index.html", import.meta.url)) ? 200 : 404);
+});
+
+test("Mit Zugangscode ist ohne Code nichts zu sehen", async () => {
+  assert.equal((await fetch(`${adresseCode}/api/alles`)).status, 401);
+  assert.equal((await fetch(`${adresseCode}/bilder/x.jpg`)).status, 401);
+  const melde = (code) => fetch(`${adresseCode}/api/anmelden`, { method: "POST", headers: { Origin: adresseCode }, body: JSON.stringify({ code }) });
+  assert.equal((await melde("falsch")).status, 403);
+  const cookie = (await melde("geheimer-code")).headers.get("set-cookie").split(";")[0];
+  assert.equal((await fetch(`${adresseCode}/api/alles`, { headers: { Cookie: cookie } })).status, 200);
+});
+
+test("Sicherung lässt sich vollständig zurückspielen", () => {
+  store.sicherung();
+  const [datei] = fs.readdirSync(path.join(ordner, "sicherung"));
+  const inhalt = JSON.parse(fs.readFileSync(path.join(ordner, "sicherung", datei), "utf8"));
+  const neu = createStore(path.join(ordner, "zurueck"));
+  assert.ok(neu.wiederherstellen(inhalt) > 0);
+  assert.deepEqual(neu.alles(), store.alles());
+  assert.throws(() => neu.wiederherstellen(inhalt), /leeren Datenordner/);
+  neu.close();
+});
+
+test("Grundriss-Skizze", () => {
+  const svg = zeichneGrundriss({ raeume: [{ name: "Wohnen", x: 0, y: 0, b: 4, t: 5 }, { name: "Bad", x: 4, y: 0, b: 2, t: 2 }], tueren: [{ x: 4, y: 0.5, wand: "senkrecht", breite: 0.8, auf: "rechts" }] });
+  assert.match(svg, />Wohnen<[\s\S]*ca\. 20 m²/);
+  assert.match(svg, /Maße geschätzt/);
+  assert.throws(() => zeichneGrundriss({ raeume: [{ name: "A", x: 0, y: 0, b: 4, t: 4 }, { name: "B", x: 1, y: 1, b: 4, t: 4 }] }), /überlappen/);
+});

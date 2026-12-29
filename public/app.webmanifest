@@ -1,0 +1,13 @@
+{
+  "name": "Wohnungsfinder",
+  "short_name": "Wohnungen",
+  "lang": "de-AT",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eef2ef",
+  "theme_color": "#0c5a48",
+  "icons": [
+    { "src": "/symbole/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/symbole/icon-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

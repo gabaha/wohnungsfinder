@@ -1,0 +1,16 @@
+[Unit]
+Description=Wohnungsfinder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/wohnungsfinder
+Environment=WOHNUNG_DATA_DIR=/var/lib/wohnungsfinder
+ExecStart=/usr/bin/env node --disable-warning=ExperimentalWarning server.js
+DynamicUser=yes
+StateDirectory=wohnungsfinder
+Restart=always
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target

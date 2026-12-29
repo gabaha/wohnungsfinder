@@ -177,6 +177,9 @@ function PunkteDetail({ wertung }) {
     ${wertung.offen > 0 && html`<p class="hinweis">Offene Angaben zählen zur Hälfte, bis ihr sie eintragt.</p>`}</section>`;
 }
 
+// Vieles steht nicht im Inserat und ist nur von Fotos und Plan abgelesen.
+const WOHER = "Eingeschätzt nach Inserat, Fotos und Plan. Stimmt etwas nicht, tippe die Zeile an.";
+
 export function Detail({ w, rang }) {
   const { aendern, daten, gehe, melde, rufe, uebernimm } = useApp();
   const wertung = w.wertung || punkte(w, daten.einstellungen);
@@ -209,10 +212,10 @@ export function Detail({ w, rang }) {
       <section class="block"><h2>Vorteile</h2><${Textliste} w=${w} name="vorteile" neu="Vorteil hinzufügen" zeichen="plus" /></section>
       <section class="block"><h2>Nachteile</h2><${Textliste} w=${w} name="nachteile" neu="Nachteil hinzufügen" zeichen="minus" /></section>
     </div><div>
-      <section class="block" id="klima"><h2>Sommer und Winter</h2><${Pruefliste} w=${w} zeilen=${klimaListe(w)} /><p class="klima-info"><${Wert} w=${w} name="klimaInfo" leer="Hinweis zu Sonne und Wärme" /></p></section>
+      <section class="block" id="klima"><h2>Sommer und Winter</h2><p class="woher">${WOHER}</p><${Pruefliste} w=${w} zeilen=${klimaListe(w)} /><p class="klima-info"><${Wert} w=${w} name="klimaInfo" leer="Hinweis zu Sonne und Wärme" /></p></section>
     </div></div>
     <div class="zwei-spalten"><div>
-      <section class="block" id="alltag"><h2>Bequem und sicher</h2><${Pruefliste} w=${w} zeilen=${alltagListe(w)} />
+      <section class="block" id="alltag"><h2>Bequem und sicher</h2><p class="woher">${WOHER}</p><${Pruefliste} w=${w} zeilen=${alltagListe(w)} />
         <details class="vor-ort"><summary>Bei der Besichtigung anschauen</summary><ul class="kasten">${VOR_ORT.map((t) => html`<li key=${t}>${t}</li>`)}</ul></details></section>
       <${Fragen} w=${w} />
     </div><div>

@@ -264,6 +264,7 @@ h1 .wert-eingabe input { min-height: 58px; font-weight: 700; }
 .pruefliste li > button:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .pruefliste dl { margin: 0 0 14px; padding: 2px 14px; border-radius: 6px; background: #f4f7f5; }
 .pruefliste dl > div:last-child { border-bottom: 0; }
+.woher { margin: -6px 0 14px; color: var(--tinte-2); font-size: 16px; line-height: 1.4; }
 .klima-info { margin-top: 10px; padding-top: 12px; border-top: 1px solid #e3e9e6; }
 .vor-ort { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e3e9e6; }
 .vor-ort ul { margin-top: 10px; }

@@ -59,10 +59,17 @@ export function Link({ href, children, ...rest }) {
   return html`<a href=${href} onClick=${(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); gehe(href); }} ...${rest}>${children}</a>`;
 }
 
+// Der Dialog selbst bekommt den Fokus, sonst zeichnet Safari beim Öffnen einen Rahmen um das X.
+export function zeige(dialog) {
+  dialog.tabIndex = -1;
+  dialog.showModal();
+  if (!dialog.querySelector("[autofocus]")) dialog.focus();
+}
+
 // Natives <dialog>: Esc, Fokus und Hintergrund kommen vom Browser.
 export function Dialog({ titel, zu, breit = false, children }) {
   const ref = useRef();
-  useEffect(() => { ref.current.showModal(); }, []);
+  useEffect(() => { zeige(ref.current); }, []);
   return html`<dialog class=${breit ? "breit" : ""} ref=${ref} aria-label=${titel} onCancel=${(e) => { e.preventDefault(); zu(); }} onMouseDown=${(e) => { if (e.target === ref.current) zu(); }}>
     <div class="dialog-innen"><header><h2>${titel}</h2><button class="nur-icon" aria-label="Schließen" onClick=${zu}><${Icon} name="x" /></button></header>${children}</div>
   </dialog>`;

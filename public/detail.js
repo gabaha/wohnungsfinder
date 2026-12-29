@@ -1,7 +1,7 @@
 import { Preis, Punkte, StatusWahl, eckdaten, warmHinweis } from "./ansichten.js";
-import { Icon, Link, Orte, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, planArt, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
+import { Icon, Link, Orte, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, planArt, useApp, wannText, wirdAufbereitet, zeige, zeitText } from "./bausteine.js";
 import { ABZUG, FELD, FELDER, GRUPPEN, VOR_ORT, alltagListe, anOrten, euro, hakenText, kartenBild, kartenLink, klimaListe, nurUngefaehr, ortText, punkte, qmText, wegLink, wegeListe, wertText, zentrumVon } from "./gemeinsam.js";
-import { html, useEffect, useRef, useState } from "./vendor/preact-htm.js";
+import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 async function verkleinern(datei) {
   if (datei.type === "application/pdf") return datei;
@@ -49,21 +49,34 @@ function Lichtkasten({ w, start, zu }) {
   const { melde, rufe, uebernimm } = useApp();
   const ref = useRef();
   const [id, setId] = useState(start);
-  const [nah, setNah] = useState(false);
+  const rahmen = useRef();
+  const geoeffnet = useRef(performance.now());
+  const [nah, setNah] = useState(null);
   const bilder = w.bilder.filter((b) => b.art !== "dokument");
   const i = Math.max(0, bilder.findIndex((b) => b.id === id));
   const bild = bilder[i];
   const wisch = useRef(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => { if (ref.current) zeige(ref.current); }, []);
   useEffect(() => { if (!bild) zu(); }, [bild]);
+  // Vergrößert wird dort, wo getippt wurde.
+  useLayoutEffect(() => {
+    const r = rahmen.current;
+    if (nah) r.scrollTo(nah.x * (r.scrollWidth / r.clientWidth - 1), nah.y * (r.scrollHeight / r.clientHeight - 1));
+  }, [nah]);
   if (!bild) return null;
-  const weiter = (n) => { setNah(false); setId(bilder[(i + n + bilder.length) % bilder.length].id); };
+  // Wer das kleine Bild doppelt antippt, trifft mit dem zweiten Tipp sonst schon das große Bild oder einen Knopf.
+  const zuFrueh = (e) => { if (performance.now() - geoeffnet.current < 500) e.stopPropagation(); };
+  const tippe = (e) => {
+    const r = rahmen.current.getBoundingClientRect();
+    setNah(nah ? null : { x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  const weiter = (n) => { setNah(null); setId(bilder[(i + n + bilder.length) % bilder.length].id); };
   const mach = async (methode, daten, text, undo) => { try { uebernimm(await rufe(methode, `/api/bilder/${bild.id}`, daten)); if (text) melde(text, undo); } catch (f) { melde(f.message); } };
   const loesche = () => { const weg = bild; const naechstes = bilder[i + 1] || bilder[i - 1]; if (naechstes) setId(naechstes.id); mach("DELETE", {}, "Bild gelöscht.", async () => uebernimm(await rufe("PATCH", `/api/bilder/${weg.id}`, { geloescht: false }))); };
-  return html`<dialog ref=${ref} class="lichtkasten" aria-label="Bilder" onCancel=${(e) => { e.preventDefault(); zu(); }} onKeyDown=${(e) => { if (e.key === "ArrowRight") weiter(1); if (e.key === "ArrowLeft") weiter(-1); }}>
+  return html`<dialog ref=${ref} class="lichtkasten" aria-label="Bilder" onClickCapture=${zuFrueh} onCancel=${(e) => { e.preventDefault(); zu(); }} onKeyDown=${(e) => { if (e.key === "ArrowRight") weiter(1); if (e.key === "ArrowLeft") weiter(-1); }}>
     <header><span>${i + 1} von ${bilder.length}${bild.titel ? `: ${bild.titel}` : ""}</span><button class="nur-icon" aria-label="Schließen" onClick=${zu}><${Icon} name="x" size=${26} /></button></header>
-    <div class=${`lk-bild ${nah ? "nah" : ""} ${bild.art === "plan" ? `hell ${planArt(bild)}` : ""}`} onTouchStart=${(e) => { wisch.current = e.touches.length === 1 && !nah ? e.touches[0].clientX : null; }} onTouchEnd=${(e) => { if (wisch.current === null) return; const weg = e.changedTouches[0].clientX - wisch.current; if (Math.abs(weg) > 60) weiter(weg < 0 ? 1 : -1); }}>
-      <img src=${bild.url} alt=${bild.titel || (bild.art === "plan" ? "Grundriss" : `Foto ${i + 1}`)} onClick=${() => setNah(!nah)} />
+    <div ref=${rahmen} class=${`lk-bild ${nah ? "nah" : ""} ${bild.art === "plan" ? `hell ${planArt(bild)}` : ""}`} onTouchStart=${(e) => { wisch.current = e.touches.length === 1 && !nah ? e.touches[0].clientX : null; }} onTouchEnd=${(e) => { if (wisch.current === null) return; const weg = e.changedTouches[0].clientX - wisch.current; if (Math.abs(weg) > 60) weiter(weg < 0 ? 1 : -1); }}>
+      <img src=${bild.url} alt=${bild.titel || (bild.art === "plan" ? "Grundriss" : `Foto ${i + 1}`)} onClick=${tippe} />
     </div>
     ${bilder.length > 1 && html`<button class="nur-icon lk-links" aria-label="Voriges Bild" onClick=${() => weiter(-1)}><${Icon} name="links" size=${30} /></button><button class="nur-icon lk-rechts" aria-label="Nächstes Bild" onClick=${() => weiter(1)}><${Icon} name="rechts" size=${30} /></button>`}
     <footer><button onClick=${() => mach("PATCH", { titelbild: true }, bild.art === "plan" ? "Das ist jetzt der Haupt-Grundriss." : "Das ist jetzt das Titelbild.")}>Als Titelbild</button><button onClick=${() => mach("PATCH", { art: bild.art === "plan" ? "foto" : "plan" }, bild.art === "plan" ? "Zählt jetzt als Foto." : "Zählt jetzt als Grundriss.")}>${bild.art === "plan" ? "Ist kein Grundriss" : "Ist ein Grundriss"}</button><button onClick=${loesche}>Löschen</button></footer>

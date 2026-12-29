@@ -1,4 +1,4 @@
-import { FELD, STUFEN_WORT, TERMIN_ARTEN, anOrten, dachText, hake, hakenText, ortsListe, stockText, warnungen, wertText } from "./gemeinsam.js";
+import { FELD, STUFEN_WORT, TERMIN_ARTEN, anOrten, dachText, hake, hakenText, ortsListe, stockText, umbruch, warnungen, wertText } from "./gemeinsam.js";
 import { createContext, html, useContext, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 export const Kontext = createContext(null);
@@ -22,7 +22,7 @@ const PFADE = {
   schnee: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5",
   wind: "M3 8.5h10.5a2.7 2.7 0 1 0-2.5-3.7M3 12.5h15a2.9 2.9 0 1 1-2.7 3.9M3 16.5h7a2.2 2.2 0 1 1-2 3",
   flamme: "M12 3c.6 3.4 5.5 5.6 5.5 10.6a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2.2-4.6.3 1.6 1 2.4 1.9 2.8C10.4 8.5 10.6 5.5 12 3z",
-  dach: "M2.5 12.5L12 4l9.5 8.5M6 10.5V20h12v-9.5",
+  dach: "M2.5 12.5L12 4l9.5 8.5M6 10.5V20h12v-9.5", mond: "M20 14.2A8.2 8.2 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2z",
   liste: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01", tabelle: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14", warnung: "M12 4l9 16H3zM12 10v4.5M12 17.3h.01",
 };
 
@@ -50,6 +50,8 @@ export function wannText(iso) {
 export const naechsterTermin = (w) => w.termine.find((t) => !t.erledigt && new Date(t.beginn) > Date.now() - 2 * 36e5);
 export const fotos = (w) => w.bilder.filter((b) => b.art === "foto");
 export const plaene = (w) => w.bilder.filter((b) => b.art === "plan");
+// Gezeichnete Skizzen lassen sich im dunklen Design umfärben, fotografierte Pläne nicht.
+export const planArt = (b) => (b.typ === "image/svg+xml" ? "plan skizze" : "plan");
 export const wirdAufbereitet = (w) => w.auftraege.some((a) => a.status === "offen" || a.status === "in_arbeit");
 
 export function Link({ href, children, ...rest }) {
@@ -91,8 +93,7 @@ export function Wert({ w, name, leer = "eintragen", gross = false }) {
   }
 
   if (!offen) {
-    // Lange Straßennamen dürfen vor „straße“ oder „gasse“ umbrechen, nicht mitten im Wort.
-    const anzeige = FELD[name] ? wertText(feld, wert) : gross ? String(wert || "").replace(/(\p{L}{4})(straße|gasse|platz|quartier)/gu, "$1\u00ad$2") : wert;
+    const anzeige = FELD[name] ? wertText(feld, wert) : gross ? umbruch(wert) : wert;
     return html`<button type="button" class=${`wert ${anzeige ? "" : "leer"} ${gross ? "gross" : ""}`} aria-label=${`${feld.label}: ${gross ? wert : anzeige || "noch offen"}, ändern`} onClick=${() => setOffen(true)}><span>${anzeige || leer}</span><${Icon} name="stift" size=${15} /></button>`;
   }
   const tasten = (e) => {

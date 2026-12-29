@@ -1,5 +1,5 @@
 import { Preis, Punkte, StatusWahl, eckdaten, warmHinweis } from "./ansichten.js";
-import { Icon, Link, Orte, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
+import { Icon, Link, Orte, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, planArt, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
 import { ABZUG, FELD, FELDER, GRUPPEN, VOR_ORT, alltagListe, anOrten, euro, hakenText, kartenBild, kartenLink, klimaListe, nurUngefaehr, ortText, punkte, qmText, wegLink, wegeListe, wertText, zentrumVon } from "./gemeinsam.js";
 import { html, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
@@ -42,7 +42,7 @@ function Hochladen({ w, art, text }) {
       setLaeuft((n) => n - 1);
     }
   }
-  return html`<label class=${`knopf ${laeuft ? "aus" : ""}`}><${Icon} name="laden" size=${18} />${laeuft ? `Noch ${laeuft} …` : text}<input class="versteckt" type="file" multiple accept=${art === "plan" ? "image/*,application/pdf" : "image/*"} disabled=${laeuft > 0} onChange=${lade} /></label>`;
+  return html`<label class=${`knopf ${laeuft ? "aus" : ""}`}><${Icon} name="laden" size=${18} /><span>${laeuft ? `Noch ${laeuft} …` : html`${text}<span> hinzufügen</span>`}</span><input class="versteckt" type="file" multiple accept=${art === "plan" ? "image/*,application/pdf" : "image/*"} disabled=${laeuft > 0} onChange=${lade} /></label>`;
 }
 
 function Lichtkasten({ w, start, zu }) {
@@ -62,7 +62,7 @@ function Lichtkasten({ w, start, zu }) {
   const loesche = () => { const weg = bild; const naechstes = bilder[i + 1] || bilder[i - 1]; if (naechstes) setId(naechstes.id); mach("DELETE", {}, "Bild gelöscht.", async () => uebernimm(await rufe("PATCH", `/api/bilder/${weg.id}`, { geloescht: false }))); };
   return html`<dialog ref=${ref} class="lichtkasten" aria-label="Bilder" onCancel=${(e) => { e.preventDefault(); zu(); }} onKeyDown=${(e) => { if (e.key === "ArrowRight") weiter(1); if (e.key === "ArrowLeft") weiter(-1); }}>
     <header><span>${i + 1} von ${bilder.length}${bild.titel ? `: ${bild.titel}` : ""}</span><button class="nur-icon" aria-label="Schließen" onClick=${zu}><${Icon} name="x" size=${26} /></button></header>
-    <div class=${`lk-bild ${nah ? "nah" : ""} ${bild.art === "plan" ? "hell" : ""}`} onTouchStart=${(e) => { wisch.current = e.touches.length === 1 && !nah ? e.touches[0].clientX : null; }} onTouchEnd=${(e) => { if (wisch.current === null) return; const weg = e.changedTouches[0].clientX - wisch.current; if (Math.abs(weg) > 60) weiter(weg < 0 ? 1 : -1); }}>
+    <div class=${`lk-bild ${nah ? "nah" : ""} ${bild.art === "plan" ? `hell ${planArt(bild)}` : ""}`} onTouchStart=${(e) => { wisch.current = e.touches.length === 1 && !nah ? e.touches[0].clientX : null; }} onTouchEnd=${(e) => { if (wisch.current === null) return; const weg = e.changedTouches[0].clientX - wisch.current; if (Math.abs(weg) > 60) weiter(weg < 0 ? 1 : -1); }}>
       <img src=${bild.url} alt=${bild.titel || (bild.art === "plan" ? "Grundriss" : `Foto ${i + 1}`)} onClick=${() => setNah(!nah)} />
     </div>
     ${bilder.length > 1 && html`<button class="nur-icon lk-links" aria-label="Voriges Bild" onClick=${() => weiter(-1)}><${Icon} name="links" size=${30} /></button><button class="nur-icon lk-rechts" aria-label="Nächstes Bild" onClick=${() => weiter(1)}><${Icon} name="rechts" size=${30} /></button>`}
@@ -77,9 +77,9 @@ function Bilder({ w }) {
   const dokumente = w.bilder.filter((b) => b.art === "dokument");
   return html`<div class="bilder">
     <div class="bild-gross">${bilder[0] ? html`<button onClick=${() => setOffen(bilder[0].id)} aria-label="Foto vergrößern"><img src=${bilder[0].url} alt=${`Foto von ${w.titel}`} /></button>` : html`<span class="kein-bild"><${Icon} name="bild" size=${36} />Noch kein Foto</span>`}</div>
-    <div class="riss-gross" id="grundriss">${risse[0] ? html`<button onClick=${() => setOffen(risse[0].id)} aria-label="Grundriss vergrößern"><img src=${risse[0].url} alt=${`Grundriss von ${w.titel}`} /></button>${risse[0].titel && risse[0].typ !== "image/svg+xml" && html`<p>${risse[0].titel}</p>`}` : html`<span class="kein-bild"><${Icon} name="plan" size=${36} />Noch kein Grundriss</span>`}</div>
-    ${bilder.length + risse.length > 2 && html`<div class="streifen">${[...bilder.slice(1), ...risse.slice(1)].map((b) => html`<button key=${b.id} class=${b.art} onClick=${() => setOffen(b.id)} aria-label=${b.art === "plan" ? "Weiterer Grundriss" : "Weiteres Foto"}><img src=${b.url} alt="" loading="lazy" /></button>`)}</div>`}
-    <div class="knoepfe"><${Hochladen} w=${w} art="foto" text="Fotos hinzufügen" /><${Hochladen} w=${w} art="plan" text="Grundriss hinzufügen" />${dokumente.map((d) => html`<a key=${d.id} href=${d.url} target="_blank" rel="noopener">${d.titel || "PDF"}<${Icon} name="extern" size=${16} /></a>`)}</div>
+    <div class=${`riss-gross ${risse[0] ? planArt(risse[0]) : ""}`} id="grundriss">${risse[0] ? html`<button onClick=${() => setOffen(risse[0].id)} aria-label="Grundriss vergrößern"><img src=${risse[0].url} alt=${`Grundriss von ${w.titel}`} /></button>${risse[0].titel && risse[0].typ !== "image/svg+xml" && html`<p>${risse[0].titel}</p>`}` : html`<span class="kein-bild"><${Icon} name="plan" size=${36} />Noch kein Grundriss</span>`}</div>
+    ${bilder.length + risse.length > 2 && html`<div class="streifen">${[...bilder.slice(1), ...risse.slice(1)].map((b) => html`<button key=${b.id} class=${b.art === "plan" ? planArt(b) : "foto"} onClick=${() => setOffen(b.id)} aria-label=${b.art === "plan" ? "Weiterer Grundriss" : "Weiteres Foto"}><img src=${b.url} alt="" loading="lazy" /></button>`)}</div>`}
+    <div class="knoepfe"><${Hochladen} w=${w} art="foto" text="Fotos" /><${Hochladen} w=${w} art="plan" text="Grundriss" />${dokumente.map((d) => html`<a key=${d.id} href=${d.url} target="_blank" rel="noopener">${d.titel || "PDF"}<${Icon} name="extern" size=${16} /></a>`)}</div>
     ${offen && html`<${Lichtkasten} w=${w} start=${offen} zu=${() => setOffen(null)} />`}
   </div>`;
 }
@@ -193,7 +193,7 @@ export function Detail({ w, rang }) {
   return html`<article class="detail">
     <button class="zurueck" onClick=${() => (history.state?.innen ? history.back() : gehe(w.liste === "neu" ? "/neu" : "/"))}><${Icon} name="links" />Zurück</button>
     <header class="detail-kopf">
-      <div>${rang ? html`<span class="rang">${rang}</span>` : ""}<h1><${Wert} w=${w} name="titel" gross /></h1><p class="ort">${ortText(w)}</p></div>
+      <div>${rang && html`<p class="rang-text">Platz ${rang}</p>`}<h1><${Wert} w=${w} name="titel" gross /></h1><p class="ort">${ortText(w)}</p></div>
       <div class="detail-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${wertung} /></div>
     </header>
     ${w.liste === "neu" && html`<div class="meldung-block"><p>Diese Wohnung ist ein neuer Fund und noch nicht in der Rangliste.</p><button class="knopf haupt" onClick=${nimm}><${Icon} name="plus" />In die Rangliste</button></div>`}
@@ -201,7 +201,7 @@ export function Detail({ w, rang }) {
     ${wirdAufbereitet(w) && html`<div class="meldung-block arbeit" role="status"><${Icon} name="funke" size=${24} /><p><b>${daten.einstellungen.helfer} arbeitet daran.</b> Neue Angaben erscheinen hier von selbst.</p></div>`}
     ${wartet && html`<div class="meldung-block"><p>${daten.aussen ? "Diese Seite ist noch nicht freigegeben. Das Portfolio startet, sobald es jemand zu Hause bestätigt." : `Dieser Link kam über die geteilte Seite. Soll ${daten.einstellungen.helfer} das Portfolio erstellen?`}</p>${!daten.aussen && html`<button class="knopf haupt" onClick=${starte}><${Icon} name="funke" size=${18} />Portfolio erstellen</button>`}</div>`}
     ${letzter?.status === "fehler" && html`<div class="meldung-block schlecht"><p><b>Nicht geschafft:</b> ${letzter.antwort}</p></div>`}
-    <div class="detail-leiste"><${StatusWahl} w=${w} />${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${17} /></a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />Google Maps</a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div>
+    <div class="detail-leiste"><${StatusWahl} w=${w} /><div class="aktionen">${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener"><${Icon} name="extern" size=${17} />Inserat</a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} /><span><span>Google </span>Maps</span></a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div></div>
     ${w.url && w.geprueft && html`<p class="pruefung">${w.inserat === "offline" ? "Das Inserat ist nicht mehr online, die Wohnung kann schon vergeben sein. Zuletzt geprüft" : "Das Inserat ist online, geprüft"} ${wannText(w.geprueft)}.</p>`}
     <${Warnungen} w=${w} />
     <p class="fazit"><${Wert} w=${w} name="kurz" leer="Kurzes Fazit eintragen" /></p>

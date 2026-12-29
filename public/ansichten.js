@@ -1,5 +1,5 @@
-import { Dialog, Icon, Link, Orte, Termin, Warnungen, fotos, naechsterTermin, plaene, tagText, terminText, useApp, wannText, wirdAufbereitet } from "./bausteine.js";
-import { KRITERIEN, STATUS, STATUS_ENDE, VOR_ORT, anOrten, euro, kartenLink, klimaListe, monateBis, ohneUmbruch, ortText, preisText, punkte, qmPreis, qmText, sommer, sterneSchnitt, stockKurz, wertText, winter, FELD } from "./gemeinsam.js";
+import { Dialog, Icon, Link, Orte, Termin, Warnungen, fotos, naechsterTermin, plaene, planArt, tagText, terminText, useApp, wannText, wirdAufbereitet } from "./bausteine.js";
+import { KRITERIEN, STATUS, STATUS_ENDE, VOR_ORT, anOrten, euro, kartenLink, klimaListe, monateBis, ohneUmbruch, ortText, preisText, punkte, qmPreis, qmText, sommer, sterneSchnitt, stockKurz, umbruch, wertText, winter, FELD } from "./gemeinsam.js";
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 const komma = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
@@ -24,12 +24,12 @@ export function Bildpaar({ w, rang = null }) {
   return html`<${Link} class="bildpaar" href=${`/w/${w.id}`} aria-label=${`${w.titel} öffnen`}>
     ${rang && html`<span class="rang">${rang}</span>`}
     ${foto ? html`<img class="foto" src=${foto.url} alt="" loading="lazy" />` : html`<span class="kein-bild"><${Icon} name="bild" size=${28} />Noch kein Foto</span>`}
-    ${plan ? html`<img class="plan" src=${plan.url} alt="Grundriss" loading="lazy" />` : html`<span class="kein-bild"><${Icon} name="plan" size=${28} />Noch kein Grundriss</span>`}
+    ${plan ? html`<img class=${planArt(plan)} src=${plan.url} alt="Grundriss" loading="lazy" />` : html`<span class="kein-bild"><${Icon} name="plan" size=${28} />Noch kein Grundriss</span>`}
   <//>`;
 }
 
 export function Punkte({ wertung }) {
-  return html`<div class="punkte" title="Zusammensetzung in der Wohnung unter „Punkte“"><strong>${wertung.gesamt}</strong><span>von 100 Punkten</span><progress max="100" value=${wertung.gesamt} aria-label="Punkte" /></div>`;
+  return html`<div class="punkte" title="Von 100 Punkten. Zusammensetzung in der Wohnung unter „Punkte“"><strong>${wertung.gesamt}</strong><span>Punkte</span><progress max="100" value=${wertung.gesamt} aria-label="Punkte" /></div>`;
 }
 
 export function Preis({ w }) {
@@ -65,15 +65,18 @@ function Platz({ w, rang, platz }) {
   </div>`;
 }
 
+// Name und Ort links, Preis und Punkte rechts.
+const KartenKopf = ({ w }) => html`<div class="karte-kopf"><h2><${Link} href=${`/w/${w.id}`}>${umbruch(w.titel)}<//></h2>
+      <p class="ort">${ortText(w)}${zentrumText(w) && html`<span> ${zentrumText(w)}</span>`}</p></div>
+    <div class="karte-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${w.wertung} /></div>`;
+
 function Karte({ w, rang, platz }) {
   const termin = naechsterTermin(w);
   const offen = (w.fragen || []).filter((f) => !f.erledigt).length;
-  return html`<article class=${platz ? "karte mit-platz" : "karte"} id=${`karte-${w.id}`}>
-    ${platz && html`<${Platz} w=${w} rang=${rang} platz=${platz} />`}
-    <${Bildpaar} w=${w} rang=${platz ? null : rang} />
+  return html`<article class="karte" id=${`karte-${w.id}`}>
+    <div class="karte-bild">${platz && html`<${Platz} w=${w} rang=${rang} platz=${platz} />`}<${Bildpaar} w=${w} rang=${platz ? null : rang} /></div>
+    <${KartenKopf} w=${w} />
     <div class="karte-text">
-      <h2><${Link} href=${`/w/${w.id}`}>${w.titel}<//></h2>
-      <p class="ort">${ortText(w)}${zentrumText(w) && html`<span> ${zentrumText(w)}</span>`}</p>
       <ul class="eckdaten">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>
       ${wirdAufbereitet(w) && html`<p class="arbeit" role="status"><${Icon} name="funke" size=${18} />Wird gerade aufbereitet</p>`}
       <${KlimaKurz} w=${w} />
@@ -83,7 +86,6 @@ function Karte({ w, rang, platz }) {
         <ul class="minus">${(w.nachteile || []).slice(0, 2).map((t) => html`<li key=${t}><${Icon} name="minus" size=${17} />${t}</li>`)}</ul>
       </div>`}
     </div>
-    <div class="karte-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${w.wertung} /></div>
     <footer>
       <${StatusWahl} w=${w} />
       ${termin && html`<${Link} class="termin-marke" href=${`/w/${w.id}#termine`}><${Icon} name="kalender" size=${18} />${terminText(termin.beginn, true)} Uhr<//>`}
@@ -106,13 +108,14 @@ function Teilen() {
     <div class="knoepfe">${navigator.share && html`<button class="knopf haupt" disabled=${!link} onClick=${teile}><${Icon} name="laden" size=${18} />Link schicken</button>`}<button class=${`knopf ${navigator.share ? "" : "haupt"}`} disabled=${!link} onClick=${kopiere}>Link kopieren</button></div></section>`;
 }
 
-// Eine Zeile zur täglichen Prüfung. Älter als gut ein Tag heißt: Dieses Inserat ließ sich zuletzt nicht prüfen.
-function Pruefstand({ reihe }) {
+// "22 Wohnungen" und die tägliche Prüfung. Älter als gut ein Tag heißt: Dieses Inserat ließ sich zuletzt nicht prüfen.
+function pruefstand(reihe) {
   const mitLink = reihe.filter((w) => w.url);
   const zeiten = mitLink.map((w) => w.geprueft).filter(Boolean).sort();
-  if (!zeiten.length) return "";
+  const anzahl = `${reihe.length} ${reihe.length === 1 ? "Wohnung" : "Wohnungen"}`;
+  if (!zeiten.length) return `${anzahl}.`;
   const frisch = zeiten.filter((t) => Date.now() - Date.parse(t) < 26 * 36e5);
-  if (!frisch.length) return html`<p class="hinweis">Inserate zuletzt geprüft: ${wannText(zeiten.at(-1))}.</p>`;
+  if (!frisch.length) return `${anzahl}, zuletzt geprüft ${wannText(zeiten.at(-1))}.`;
   const weg = mitLink.filter((w) => w.inserat === "offline").length;
   const offen = mitLink.length - frisch.length;
   const ergebnis = [
@@ -120,7 +123,7 @@ function Pruefstand({ reihe }) {
     offen > 0 && `${offen} ${offen === 1 ? "ließ" : "ließen"} sich nicht prüfen`,
     !weg && (offen ? "der Rest ist online" : "Alle sind online"),
   ].filter(Boolean).join(", ");
-  return html`<p class="hinweis">Inserate geprüft: ${wannText(frisch[0])}. ${ergebnis}.</p>`;
+  return `${anzahl}, geprüft ${wannText(frisch[0])}. ${ergebnis}.`;
 }
 
 export function Rangliste({ reihe }) {
@@ -155,7 +158,7 @@ export function Rangliste({ reihe }) {
 
   if (!reihe.length) return html`<section class="leer-seite"><h1>Rangliste</h1><p>Noch keine Wohnung in der Rangliste. Füge den Link zu einem Inserat ein, Fotos und Eckdaten kommen von selbst.</p><button class="knopf haupt" onClick=${() => oeffne("neu")}><${Icon} name="plus" />Wohnung hinzufügen</button></section>`;
   return html`<section>
-    <div class="kopfzeile"><h1>Rangliste</h1><div><button class="textknopf" onClick=${() => oeffne("einstellungen")}><${Icon} name="regler" size=${18} />Was ist wichtig?</button><button class="knopf" aria-label="Rangliste drucken" onClick=${() => gehe("/drucken")}><${Icon} name="drucken" /><span>Drucken</span></button></div></div>
+    <div class="kopfzeile"><h1>Rangliste</h1><p>${pruefstand(reihe)}</p><div><button class="textknopf" onClick=${() => oeffne("einstellungen")}><${Icon} name="regler" size=${18} />Was ist wichtig?</button><button class="textknopf" aria-label="Rangliste drucken" onClick=${() => gehe("/drucken")}><${Icon} name="drucken" size=${18} /><span>Drucken</span></button></div></div>
     <div class="ueberblick">
       ${termin && html`<${Link} class="naechster" href=${`/w/${termin.w.id}#termine`}><${Icon} name="kalender" size=${24} /><span><b>${terminText(termin.t.beginn)} Uhr</b>${termin.w.titel}, ${termin.w.ort}</span><//>`}
       ${neue > 0 && html`<${Link} class="neue" href="/neu"><${Icon} name="funke" size=${24} /><span><b>${neue} neue ${neue === 1 ? "Wohnung" : "Wohnungen"} gefunden</b>Ansehen und auswählen</span><//>`}
@@ -164,8 +167,7 @@ export function Rangliste({ reihe }) {
       <div class="umschalter" role="group" aria-label="Reihenfolge"><button aria-pressed=${!eigen} onClick=${() => einstellung({ reihenfolge: "punkte" })}>Nach Punkten</button><button aria-pressed=${eigen} onClick=${() => einstellung({ reihenfolge: "eigen" })}>Eigene Reihenfolge</button></div>
       <${Orte} liste=${reihe} />
     </div>
-    ${eigen && html`<p class="hinweis">Tippe auf den Platz und wähle einen neuen, oder schiebe mit den Pfeilen. Das gilt für euch alle.</p>`}
-    <${Pruefstand} reihe=${reihe} />
+    ${eigen && html`<p class="hinweis">Platz antippen oder schieben, gilt für euch alle.</p>`}
     <div class="karten">${sichtbar.map((w, i) => {
       const platz = eigen && { anzahl: reihe.length, erste: i === 0, letzte: i === sichtbar.length - 1, waehle: (n) => waehle(w, n), schiebe: (r) => setze(w, sichtbar[i + r].rang) };
       return html`<${Karte} key=${w.id} w=${w} rang=${w.rang} platz=${platz} />`;
@@ -219,7 +221,7 @@ export function Tabelle({ reihe, fest = false }) {
   const sortiere = (s) => setSort(sort?.key !== s.key ? { key: s.key, auf: s.besser !== "hoch" } : sort.auf === (s.besser !== "hoch") ? { key: s.key, auf: !sort.auf } : null);
   return html`<div class="tabelle" tabindex="0" role="region" aria-label="Vergleichstabelle, seitlich scrollbar"><table>
     <thead><tr><th scope="col">Wohnung</th>${spalten.map((s) => html`<th key=${s.key} scope="col" aria-sort=${sort?.key === s.key ? (sort.auf ? "ascending" : "descending") : "none"}>${fest ? s.kopf : html`<button onClick=${() => sortiere(s)}>${s.kopf}${sort?.key === s.key && html`<${Icon} name=${sort.auf ? "hoch" : "runter"} size=${14} />`}</button>`}</th>`)}</tr></thead>
-    <tbody>${zeilen.map((w) => html`<tr key=${w.id}><th scope="row"><div><span class="rang">${w.rang}</span><span><${Link} href=${`/w/${w.id}`}>${w.titel}<//><small>${ortText(w)}</small></span></div></th>
+    <tbody>${zeilen.map((w) => html`<tr key=${w.id}><th scope="row"><div><span class="rang">${w.rang}</span><span><${Link} href=${`/w/${w.id}`}>${umbruch(w.titel)}<//><small>${ortText(w)}</small></span></div></th>
       ${spalten.map((s) => { const best = beste[s.key] !== null && beste[s.key] !== undefined && s.wert(w) === beste[s.key]; return html`<td key=${s.key} class=${best ? "bester" : ""}>${s.zeige(w) || html`<span class="offen">offen</span>`}${best && html`<span class="versteckt"> (bester Wert)</span>`}</td>`; })}</tr>`)}</tbody>
   </table></div>`;
 }
@@ -240,7 +242,8 @@ export function Vergleich({ reihe: ganze }) {
 export function Neu() {
   const { daten, gehe, haken, melde, rufe, uebernimm, aendern } = useApp();
   const liste = daten.wohnungen.filter((w) => w.liste === "neu").map((w) => ({ ...w, wertung: punkte(w, daten.einstellungen) }));
-  const tage = Object.entries(Object.groupBy(anOrten(liste, haken), (w) => new Date(w.gefunden).toDateString()));
+  // Object.groupBy fehlt auf iPhones vor iOS 17.4.
+  const tage = Object.entries(anOrten(liste, haken).reduce((nach, w) => { (nach[new Date(w.gefunden).toDateString()] ||= []).push(w); return nach; }, {}));
   async function nimm(w) {
     try {
       uebernimm(await rufe("POST", `/api/wohnungen/${w.id}/uebernehmen`, {}));
@@ -254,20 +257,19 @@ export function Neu() {
     } catch (f) { melde(f.message); }
   }
   return html`<section>
-    <div class="kopfzeile"><h1>Neu gefunden</h1><${Link} class="knopf" href="/archiv"><${Icon} name="archiv" />Archiv<//></div>
+    <div class="kopfzeile"><h1>Neu gefunden</h1><${Link} class="textknopf" href="/archiv"><${Icon} name="archiv" size=${18} />Archiv<//></div>
     <p class="hinweis">Hier landen jeden Morgen die neuen Wohnungen aus der täglichen Suche. Was euch gefällt, kommt mit einem Tipp in die Rangliste.</p>
     <div class="filter"><${Orte} liste=${liste} /></div>
     ${!liste.length && html`<p class="ruhig">Gerade gibt es nichts Neues. Die nächste Suche läuft morgen früh.</p>`}
     ${tage.map(([tag, wohnungen]) => html`<div key=${tag}><h2 class="tag">${tagText(wohnungen[0].gefunden)}<small>${wohnungen.length} ${wohnungen.length === 1 ? "Wohnung" : "Wohnungen"}</small></h2>
       <div class="karten">${wohnungen.sort((a, b) => b.wertung.gesamt - a.wertung.gesamt).map((w) => html`<article key=${w.id} class="karte fund">
-        <${Bildpaar} w=${w} />
-        <div class="karte-text"><h2><${Link} href=${`/w/${w.id}`}>${w.titel}<//></h2>
-          <p class="ort">${ortText(w)}${zentrumText(w) && html`<span> ${zentrumText(w)}</span>`}</p>
+        <div class="karte-bild"><${Bildpaar} w=${w} /></div>
+        <${KartenKopf} w=${w} />
+        <div class="karte-text">
           <ul class="eckdaten">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>
           <${KlimaKurz} w=${w} />
           <${Warnungen} w=${w} />
           ${w.hinweis && html`<p>${w.hinweis}</p>`}</div>
-        <div class="karte-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${w.wertung} /></div>
         <footer><button class="knopf haupt" onClick=${() => nimm(w)}><${Icon} name="plus" />In die Rangliste</button><button class="knopf" onClick=${() => verwirf(w)}>Nicht interessant</button>${w.url && html`<a href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${16} /></a>`}<${KartenKnopf} w=${w} /></footer>
       </article>`)}</div></div>`)}
   </section>`;

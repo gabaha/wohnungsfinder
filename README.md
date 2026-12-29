@@ -17,6 +17,7 @@ Die Seite läuft auf dem eigenen Rechner. Wohnungen, Fotos und Notizen liegen in
 - **Neu gefunden**: eigene Liste für die Funde einer automatischen Suche.
 - **Alles bearbeitbar**: Werte antippen und ändern, eigene Felder, Fotos und Grundrisse hochladen, Löschen rückgängig machen.
 - **Termine** mit Kalenderdatei und den offenen Fragen für die Besichtigung.
+- **Hell und dunkel**: folgt der Einstellung des Geräts, ein Knopf oben schaltet um. Gedruckt wird immer hell.
 - **Drucken**: eine Übersicht und danach jede Wohnung auf einer A4-Seite, auch als PDF.
 
 ## Starten
@@ -96,4 +97,4 @@ npm test
 
 ## Quellen
 
-Wege, Geschäfte und Adressen: © OpenStreetMap-Mitwirkende. Karte: Google Maps. Höhen: Geländemodell von geoland.at über voibos und basemap.at. Hochwasserzonen: Risikogebiete HQ300 des Bundes (INSPIRE). Steigung und Hochwasserzone gelten nur für Österreich. Schrift: Archivo (SIL Open Font License, siehe `public/fonts/OFL.txt`). Oberfläche: Preact und htm (MIT beziehungsweise Apache 2.0). Fotos und Texte aus Inseraten gehören den Anbietern und sind nur für die private Suche gedacht.
+Wege, Geschäfte und Adressen: © OpenStreetMap-Mitwirkende. Karte: Google Maps. Höhen: Geländemodell von geoland.at über voibos und basemap.at. Hochwasserzonen: Risikogebiete HQ300 des Bundes (INSPIRE). Steigung und Hochwasserzone gelten nur für Österreich. Oberfläche: Preact und htm (MIT beziehungsweise Apache 2.0). Fotos und Texte aus Inseraten gehören den Anbietern und sind nur für die private Suche gedacht.

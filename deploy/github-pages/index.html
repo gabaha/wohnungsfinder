@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c5a48">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f6f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <!-- Adresse des eigenen Rechners. Nur diese Zeile anpassen. -->
@@ -14,20 +16,22 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <style>
-    @font-face { font-family: Archivo; src: url(archivo-latin.woff2) format("woff2"); font-weight: 400 800; font-stretch: 75% 125%; font-display: swap; }
+    :root { --grund: #f5f6f7; --tinte: #1b1d1f; --tinte-2: #565c64; --akzent: #0b7659; --auf-akzent: #fff; }
+    @media (prefers-color-scheme: dark) { :root { --grund: #111214; --tinte: #f1f2f4; --tinte-2: #b0b6bf; --akzent: #62cfab; --auf-akzent: #08261d; } }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100dvh; background: #eef2ef; color: #14201b; font: 450 19px/1.5 Archivo, "Helvetica Neue", Arial, sans-serif; }
-    header { padding: calc(18px + env(safe-area-inset-top)) 24px 18px; background: #0c5a48; color: #fff; font-size: 21px; font-weight: 740; font-stretch: 114%; }
-    main { max-width: 34rem; padding: 48px 24px; }
-    h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.15; font-weight: 720; font-stretch: 112%; }
-    p { margin: 0 0 24px; }
-    a { display: inline-flex; align-items: center; min-height: 50px; padding: 8px 20px; border-radius: 6px; background: #0c5a48; color: #fff; font-weight: 600; text-decoration: none; }
-    a:focus-visible { outline: 3px solid #14201b; outline-offset: 3px; }
+    body { display: grid; place-items: center; min-height: 100dvh; margin: 0; background: var(--grund); color: var(--tinte); font: 400 18px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    main { max-width: 30rem; padding: 24px; text-align: center; }
+    img { width: 72px; height: 72px; margin-bottom: 20px; border-radius: 17px; }
+    h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+    p { margin: 0 0 24px; color: var(--tinte-2); }
+    a { display: inline-flex; align-items: center; min-height: 48px; padding: 8px 20px; border-radius: 12px; background: var(--akzent); color: var(--auf-akzent); font-weight: 600; text-decoration: none; }
+    a[hidden] { display: none; }
+    a:focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
   </style>
 </head>
 <body>
-  <header>Wohnungsfinder</header>
   <main aria-live="polite">
+    <img src="icon-180.png" alt="">
     <h1 id="titel">Einen Moment …</h1>
     <p id="text">Die Wohnungen werden geöffnet.</p>
     <a id="knopf" hidden>Noch einmal versuchen</a>

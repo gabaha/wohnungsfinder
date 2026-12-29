@@ -256,8 +256,8 @@ export function createApp({ store, code = "", hosts = [], einladung = "", abruf 
         const manifest = JSON.parse(fs.readFileSync(path.join(OEFFENTLICH, "app.webmanifest"), "utf8"));
         return sende(res, 200, JSON.stringify({ ...manifest, start_url: `/#${encodeURIComponent(code)}` }), "application/manifest+json");
       }
-      const datei = url.pathname.match(/^\/((?:fonts|vendor|symbole)\/[\w.-]+|[\w-]+\.(?:js|css|webmanifest|svg|png))$/);
-      if (req.method === "GET" && datei) return sendeDatei(req, res, OEFFENTLICH, datei[1], datei[1].startsWith("fonts/") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {});
+      const datei = url.pathname.match(/^\/((?:vendor|symbole)\/[\w.-]+|[\w-]+\.(?:js|css|webmanifest|svg|png))$/);
+      if (req.method === "GET" && datei) return sendeDatei(req, res, OEFFENTLICH, datei[1]);
       if (!darf(req)) {
         if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bilder/")) return sende(res, 401, { fehler: "Bitte zuerst den Link der Familie öffnen." });
         return sendeDatei(req, res, OEFFENTLICH, "anmelden.html");

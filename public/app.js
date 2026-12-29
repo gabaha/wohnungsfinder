@@ -144,7 +144,7 @@ function App() {
     <header class="leiste"><div>
       <${Link} class="marke" href="/">${daten.einstellungen.titel}<//>
       <nav aria-label="Seiten">${SEITEN.map(([ziel, text, icon]) => html`<${Link} key=${ziel} href=${ziel} aria-current=${pfad === ziel ? "page" : null}><${Icon} name=${icon} size=${22} /><span>${text}</span>${ziel === "/neu" && neue > 0 && html`<b class="zahl">${neue}<span class="versteckt"> neue</span></b>`}<//>`)}</nav>
-      <button class="knopf hell" aria-label="Wohnung hinzufügen" onClick=${() => setDialog("neu")}><${Icon} name="plus" /><span>Wohnung hinzufügen</span></button>
+      <div class="leiste-rechts"><button class="nur-icon thema" aria-label="Zwischen hell und dunkel wechseln" title="Hell oder dunkel" onClick=${() => globalThis.wechsleThema()}><${Icon} name="mond" size=${21} /><${Icon} name="sonne" size=${21} /></button><button class="knopf haupt" aria-label="Wohnung hinzufügen" onClick=${() => setDialog("neu")}><${Icon} name="plus" /><span>Wohnung hinzufügen</span></button></div>
     </div></header>
     <main>${inhalt}</main>
     ${dialog === "neu" && html`<${NeuDialog} zu=${() => setDialog("")} />`}

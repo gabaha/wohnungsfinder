@@ -370,6 +370,9 @@ export function punkte(w, einstellungen = STANDARD) {
   return { gesamt, teile, abzuege, offen: teile.filter((t) => t.offen && t.gewicht).length };
 }
 
+// Lange Straßennamen dürfen vor „straße“ oder „gasse“ umbrechen, nicht mitten im Wort.
+export const umbruch = (name) => String(name || "").replace(/(\p{L}{4})(straße|gasse|platz|quartier)/gu, "$1\u00ad$2");
+
 // Zahl und Einheit bleiben in einer Zeile.
 export const ohneUmbruch = (t) => String(t).replace(/(\d) (?=(?:m²|€|min)(?![\wäöü]))/g, "$1\u00a0");
 

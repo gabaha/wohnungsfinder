@@ -6,9 +6,10 @@ Die Seite läuft auf dem eigenen Rechner. Wohnungen, Fotos und Notizen liegen in
 
 ## Was sie kann
 
-- **Rangliste** nach Punkten oder in eigener Reihenfolge. Wie wichtig Miete, Lift, Lage und die anderen Kriterien sind, lässt sich einstellen.
+- **Rangliste** nach Punkten oder in eigener Reihenfolge, mit Platzwahl an jeder Wohnung. Wie wichtig Miete, Lift, Lage und die anderen Kriterien sind, lässt sich einstellen.
 - **Vergleich** der Top 10 als Tabelle, mit Preis pro m² und Markierung des besten Werts.
 - **Link einfügen**: Eckdaten und Fotos von willhaben sind sofort da.
+- **Online-Prüfung**: einmal am Tag, ob die Inserate noch da sind und ob sich der Preis geändert hat.
 - **Neu gefunden**: eigene Liste für die Funde einer automatischen Suche.
 - **Alles bearbeitbar**: Werte antippen und ändern, eigene Felder, Fotos und Grundrisse hochladen, Löschen rückgängig machen.
 - **Termine** mit Kalenderdatei und den offenen Fragen für die Besichtigung.
@@ -62,6 +63,16 @@ node cli.js fertig <auftrag> "Fertig."
 `node cli.js` zeigt alle Befehle, `node cli.js felder` alle Felder. Ohne diesen Dienst funktioniert die Seite genauso, dann ergänzt man Grundriss sowie Vor- und Nachteile selbst.
 
 Gehzeiten brauchen ein Zentrum je Ort, eingetragen in der Tabelle `einstellungen` unter `zentren`, zum Beispiel `{"Musterstadt": [48.1, 14.2]}`.
+
+## Tägliche Prüfung
+
+Am besten einmal am Tag über Cron:
+
+```sh
+45 5 * * * cd /opt/wohnungsfinder && WOHNUNG_DATA_DIR=/var/lib/wohnungsfinder node cli.js pruefen
+```
+
+Verschwundene Inserate bleiben in der Liste und werden rot markiert. Erkannt werden Fehlerseiten, Weiterleitungen auf die Übersicht und Hinweise wie „nicht gefunden“. Seiten, die sich so nicht eindeutig prüfen lassen, listet der Befehl zum Nachsehen auf.
 
 ## Sicherung
 

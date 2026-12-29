@@ -37,6 +37,11 @@ export function tagText(iso) {
   if (tag === new Date(Date.now() - 864e5).toDateString()) return "Gestern";
   return tagLang.format(new Date(iso));
 }
+// "heute um 05:45 Uhr" oder "am Mo., 28. Dez. um 05:45 Uhr"
+export function wannText(iso) {
+  const tag = tagText(iso);
+  return `${["Heute", "Gestern"].includes(tag) ? tag.toLowerCase() : `am ${tagKurz.format(new Date(iso))}`} um ${uhr.format(new Date(iso))} Uhr`;
+}
 export const naechsterTermin = (w) => w.termine.find((t) => !t.erledigt && new Date(t.beginn) > Date.now() - 2 * 36e5);
 export const fotos = (w) => w.bilder.filter((b) => b.art === "foto");
 export const plaene = (w) => w.bilder.filter((b) => b.art === "plan");

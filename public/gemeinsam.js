@@ -227,10 +227,11 @@ export function preisText(w) {
   return `Preis ${w.inseratMiete < w.mieteAlt ? "gesenkt" : "erhöht"}: ${euro(w.inseratMiete)} statt ${euro(w.mieteAlt)}`;
 }
 
+const tagMonat = new Intl.DateTimeFormat("de-AT", { day: "numeric", month: "short" });
 export function warnungen(w, einstellungen = STANDARD) {
   const e = { ...STANDARD, ...einstellungen };
   const liste = [];
-  if (w.inserat === "offline") liste.push("Inserat offline");
+  if (w.inserat === "offline") liste.push(`Nicht mehr online${w.offlineSeit ? ` seit ${tagMonat.format(new Date(w.offlineSeit))}` : ""}`);
   if (w.schlafzimmer === "keines") liste.push("Kein eigenes Schlafzimmer");
   if (w.warm > e.maximal) liste.push(`Über ${euro(e.maximal)}`);
   if (typeof w.stock === "number" && w.stock < 0) liste.push("Untergeschoss");
@@ -255,13 +256,16 @@ export function rangliste(wohnungen, einstellungen = STANDARD) {
   return fest;
 }
 
+// Nummer der Wohnung aus dem Link, zum Beispiel ?id=123 oder ?apartment_id=123.
+export const linkNummer = (url) => [...url.searchParams].find(([k, v]) => !/^(utm_|fbclid|gclid)/i.test(k) && (/(^|_)(id|expose)$/i.test(k) || /^\d{4,}$/.test(v)))?.[1] || "";
+
 // Dasselbe Inserat bleibt dasselbe, auch mit anderem Titel oder angehängten Parametern.
 export function inseratSchluessel(url) {
   try {
     const u = new URL(String(url));
     const willhaben = /(^|\.)willhaben\.at$/.test(u.hostname) && u.pathname.match(/(\d{6,})\/?$/);
     if (willhaben) return `willhaben:${willhaben[1]}`;
-    const id = u.searchParams.get("id") || u.searchParams.get("expose");
+    const id = linkNummer(u);
     return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}${id ? `?id=${id}` : ""}`.toLowerCase();
   } catch {
     return "";

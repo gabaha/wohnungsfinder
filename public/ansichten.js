@@ -1,6 +1,6 @@
-import { Dialog, Icon, Link, Termin, fotos, kartenLink, naechsterTermin, plaene, tagText, terminText, useApp, wirdAufbereitet } from "./bausteine.js";
+import { Dialog, Icon, Link, Termin, fotos, kartenLink, naechsterTermin, plaene, tagText, terminText, useApp, wannText, wirdAufbereitet } from "./bausteine.js";
 import { KRITERIEN, STATUS, STATUS_ENDE, euro, monateBis, ohneUmbruch, preisText, punkte, qmPreis, qmText, sterneSchnitt, stockKurz, warnungen, wertText, FELD } from "./gemeinsam.js";
-import { html, useEffect, useState } from "./vendor/preact-htm.js";
+import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 const komma = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
 export const warmHinweis = (w) => (w.warm ? { geschaetzt: "warm, geschätzt", unklar: "Heizung unklar", inserat: "warm" }[w.warmArt] || "warm" : "");
@@ -49,12 +49,22 @@ export function StatusWahl({ w }) {
   return html`<label class=${`stand stand-${w.status}`}><span class="versteckt">Stand</span><select value=${w.status} onChange=${setze}>${Object.entries(STATUS).map(([k, t]) => html`<option value=${k} selected=${k === w.status}>${t}</option>`)}</select></label>`;
 }
 
-function Karte({ w, rang, verschieben }) {
+// Eigene Reihenfolge: Platz auswählen oder Schritt für Schritt schieben.
+function Platz({ w, rang, platz }) {
+  return html`<div class="platz">
+    <select aria-label=${`Platz von ${w.titel}`} value=${rang} onChange=${(e) => platz.waehle(Number(e.target.value))}>${Array.from({ length: platz.anzahl }, (_, i) => html`<option key=${i} value=${i + 1} selected=${i + 1 === rang}>Platz ${i + 1}</option>`)}</select>
+    <button class="knopf" disabled=${platz.erste} aria-label=${`${w.titel} nach oben`} onClick=${() => platz.schiebe(-1)}><${Icon} name="hoch" /></button>
+    <button class="knopf" disabled=${platz.letzte} aria-label=${`${w.titel} nach unten`} onClick=${() => platz.schiebe(1)}><${Icon} name="runter" /></button>
+  </div>`;
+}
+
+function Karte({ w, rang, platz }) {
   const termin = naechsterTermin(w);
   const offen = (w.fragen || []).filter((f) => !f.erledigt).length;
   const warnung = warnungen(w, useApp().daten.einstellungen);
-  return html`<article class="karte">
-    <${Bildpaar} w=${w} rang=${rang} />
+  return html`<article class=${platz ? "karte mit-platz" : "karte"} id=${`karte-${w.id}`}>
+    ${platz && html`<${Platz} w=${w} rang=${rang} platz=${platz} />`}
+    <${Bildpaar} w=${w} rang=${platz ? null : rang} />
     <div class="karte-text">
       <h2><${Link} href=${`/w/${w.id}`}>${w.titel}<//></h2>
       <p class="ort">${[w.ort, w.stadtteil].filter(Boolean).join(", ")}${zentrumText(w) && html`<span> ${zentrumText(w)}</span>`}</p>
@@ -72,7 +82,6 @@ function Karte({ w, rang, verschieben }) {
       ${termin && html`<${Link} class="termin-marke" href=${`/w/${w.id}#termine`}><${Icon} name="kalender" size=${18} />${terminText(termin.beginn, true)} Uhr<//>`}
       ${offen > 0 && html`<${Link} href=${`/w/${w.id}#fragen`}>${offen} ${offen === 1 ? "Frage" : "Fragen"} offen<//>`}
       ${w.notizen.length > 0 && html`<${Link} href=${`/w/${w.id}#notizen`}>${w.notizen.length} ${w.notizen.length === 1 ? "Notiz" : "Notizen"}<//>`}
-      ${verschieben && html`<span class="verschieben"><button class="nur-icon" disabled=${rang === 1} aria-label=${`${w.titel} nach oben`} onClick=${() => verschieben(-1)}><${Icon} name="hoch" /></button><button class="nur-icon" disabled=${verschieben.letzte} aria-label=${`${w.titel} nach unten`} onClick=${() => verschieben(1)}><${Icon} name="runter" /></button></span>`}
     </footer>
   </article>`;
 }
@@ -89,8 +98,25 @@ function Teilen() {
     <div class="knoepfe">${navigator.share && html`<button class="knopf haupt" disabled=${!link} onClick=${teile}><${Icon} name="laden" size=${18} />Link schicken</button>`}<button class=${`knopf ${navigator.share ? "" : "haupt"}`} disabled=${!link} onClick=${kopiere}>Link kopieren</button></div></section>`;
 }
 
+// Eine Zeile zur täglichen Prüfung. Älter als gut ein Tag heißt: Dieses Inserat ließ sich zuletzt nicht prüfen.
+function Pruefstand({ reihe }) {
+  const mitLink = reihe.filter((w) => w.url);
+  const zeiten = mitLink.map((w) => w.geprueft).filter(Boolean).sort();
+  if (!zeiten.length) return "";
+  const frisch = zeiten.filter((t) => Date.now() - Date.parse(t) < 26 * 36e5);
+  if (!frisch.length) return html`<p class="hinweis">Inserate zuletzt geprüft: ${wannText(zeiten.at(-1))}.</p>`;
+  const weg = mitLink.filter((w) => w.inserat === "offline").length;
+  const offen = mitLink.length - frisch.length;
+  const ergebnis = [
+    weg > 0 && `${weg} ${weg === 1 ? "ist" : "sind"} nicht mehr online`,
+    offen > 0 && `${offen} ${offen === 1 ? "ließ" : "ließen"} sich nicht prüfen`,
+    !weg && (offen ? "der Rest ist online" : "Alle sind online"),
+  ].filter(Boolean).join(", ");
+  return html`<p class="hinweis">Inserate geprüft: ${wannText(frisch[0])}. ${ergebnis}.</p>`;
+}
+
 export function Rangliste({ reihe }) {
-  const { daten, einstellung, gehe, melde, neuLaden, oeffne, rufe } = useApp();
+  const { daten, einstellung, gehe, melde, oeffne, ordne } = useApp();
   const [ort, setOrt] = useState("");
   const eigen = daten.einstellungen.reihenfolge === "eigen";
   const orte = [...new Set(reihe.map((w) => w.ort).filter(Boolean))];
@@ -98,11 +124,27 @@ export function Rangliste({ reihe }) {
   const termin = reihe.map((w) => ({ w, t: naechsterTermin(w) })).filter((x) => x.t).sort((a, b) => a.t.beginn.localeCompare(b.t.beginn))[0];
   const neue = daten.wohnungen.filter((w) => w.liste === "neu").length;
 
-  async function verschiebe(w, richtung) {
-    const ziel = sichtbar[sichtbar.indexOf(w) + richtung];
-    const ids = reihe.map((x) => x.id).filter((id) => id !== w.id);
-    ids.splice(ids.indexOf(ziel.id) + (richtung > 0 ? 1 : 0), 0, w.id);
-    try { await rufe("POST", "/api/reihenfolge", { ids }); await neuLaden(); } catch (f) { melde(f.message); }
+  // Die verschobene Wohnung bleibt unter dem Finger, die anderen rücken um sie herum.
+  const folge = useRef(null);
+  useLayoutEffect(() => {
+    const f = folge.current;
+    folge.current = null;
+    const karte = f && document.getElementById(`karte-${f.id}`);
+    if (!karte) return;
+    scrollBy(0, karte.getBoundingClientRect().top - f.oben);
+    f.fokus?.focus({ preventScroll: true });
+  }, [reihe.map((w) => w.id).join()]);
+  function setze(w, platz) {
+    const vorher = reihe.map((x) => x.id);
+    const ids = vorher.filter((id) => id !== w.id);
+    ids.splice(platz - 1, 0, w.id);
+    folge.current = { id: w.id, oben: document.getElementById(`karte-${w.id}`).getBoundingClientRect().top, fokus: document.activeElement };
+    ordne(ids).catch((f) => melde(f.message));
+    return vorher;
+  }
+  function waehle(w, platz) {
+    const vorher = setze(w, platz);
+    melde(`„${w.titel}“ ist jetzt auf Platz ${platz}.`, () => ordne(vorher));
   }
 
   if (!reihe.length) return html`<section class="leer-seite"><h1>Rangliste</h1><p>Noch keine Wohnung in der Rangliste. Füge den Link zu einem Inserat ein, Fotos und Eckdaten kommen von selbst.</p><button class="knopf haupt" onClick=${() => oeffne("neu")}><${Icon} name="plus" />Wohnung hinzufügen</button></section>`;
@@ -116,9 +158,11 @@ export function Rangliste({ reihe }) {
       <div class="umschalter" role="group" aria-label="Reihenfolge"><button aria-pressed=${!eigen} onClick=${() => einstellung({ reihenfolge: "punkte" })}>Nach Punkten</button><button aria-pressed=${eigen} onClick=${() => einstellung({ reihenfolge: "eigen" })}>Eigene Reihenfolge</button></div>
       ${orte.length > 1 && html`<div class="umschalter" role="group" aria-label="Ort"><button aria-pressed=${!ort} onClick=${() => setOrt("")}>Alle ${reihe.length}</button>${orte.map((o) => html`<button key=${o} aria-pressed=${ort === o} onClick=${() => setOrt(o)}>${o} ${reihe.filter((w) => w.ort === o).length}</button>`)}</div>`}
     </div>
+    ${eigen && html`<p class="hinweis">Tippe auf den Platz und wähle einen neuen, oder schiebe mit den Pfeilen. Das gilt für euch alle.</p>`}
+    <${Pruefstand} reihe=${reihe} />
     <div class="karten">${sichtbar.map((w, i) => {
-      const verschieben = eigen ? Object.assign((r) => verschiebe(w, r), { letzte: i === sichtbar.length - 1 }) : null;
-      return html`<${Karte} key=${w.id} w=${w} rang=${reihe.indexOf(w) + 1} verschieben=${verschieben} />`;
+      const platz = eigen && { anzahl: reihe.length, erste: i === 0, letzte: i === sichtbar.length - 1, waehle: (n) => waehle(w, n), schiebe: (r) => setze(w, reihe.indexOf(sichtbar[i + r]) + 1) };
+      return html`<${Karte} key=${w.id} w=${w} rang=${reihe.indexOf(w) + 1} platz=${platz} />`;
     })}</div>
     ${daten.teilbar && html`<${Teilen} />`}
   </section>`;
@@ -142,6 +186,7 @@ const SPALTEN = [
   { key: "einmalig", kopf: "Einmalig", zeige: (w) => (w.einmalig ?? w.kaution) && euro(w.einmalig ?? w.kaution), wert: (w) => w.einmalig ?? w.kaution, besser: "tief" },
   { key: "hwb", kopf: "Heizbedarf", zeige: (w) => w.hwb && `HWB ${komma(w.hwb)}`, wert: (w) => w.hwb, besser: "tief" },
   { key: "sterne", kopf: "Sterne", zeige: (w) => sterneSchnitt(w) && `${komma(sterneSchnitt(w))} von 5`, wert: sterneSchnitt, besser: "hoch" },
+  { key: "inserat", kopf: "Inserat", zeige: (w) => (w.url ? { online: "online", offline: "nicht mehr online" }[w.inserat] : "kein Link"), wert: (w) => ({ online: 1, offline: 0 })[w.inserat] },
   { key: "stand", kopf: "Stand", zeige: (w) => STATUS[w.status], wert: (w) => Object.keys(STATUS).indexOf(w.status) },
 ];
 

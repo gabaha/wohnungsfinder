@@ -31,10 +31,13 @@ function App() {
   const rolle = useRef(null);
   const aktuell = useRef(null);
   aktuell.current = daten;
+  const kette = useRef(Promise.resolve());
+  const ungespeichert = useRef(0);
 
   const neuLaden = useCallback(async () => {
     try {
       const neu = await rufe("GET", "/api/alles");
+      if (ungespeichert.current) return;
       // Nur bei echten Änderungen neu zeichnen, damit niemand beim Tippen gestört wird.
       if (JSON.stringify(neu) !== JSON.stringify(aktuell.current)) setDaten(neu);
       setFehler("");
@@ -63,6 +66,15 @@ function App() {
   const einstellung = useCallback(async (werte) => {
     const { einstellungen } = await rufe("PATCH", "/api/einstellungen", werte);
     setDaten((d) => ({ ...d, einstellungen }));
+  }, []);
+  // Erst hier umsortieren, dann speichern: So reagiert die Liste sofort, auch wenn jemand schnell hintereinander tippt.
+  const ordne = useCallback(async (ids) => {
+    const platz = new Map(ids.map((id, i) => [id, i + 1]));
+    setDaten((d) => ({ ...d, einstellungen: { ...d.einstellungen, reihenfolge: "eigen" }, wohnungen: d.wohnungen.map((w) => (platz.has(w.id) ? { ...w, position: platz.get(w.id) } : w)) }));
+    ungespeichert.current += 1;
+    const speichern = kette.current.then(() => rufe("POST", "/api/reihenfolge", { ids }));
+    kette.current = speichern.catch(() => {});
+    try { await speichern; } finally { ungespeichert.current -= 1; if (!ungespeichert.current) await neuLaden(); }
   }, []);
   const gehe = useCallback((ziel) => {
     rollhoehen.set(location.pathname, scrollY);
@@ -117,7 +129,7 @@ function App() {
   else if (pfad === "/drucken") inhalt = html`<${Drucken} reihe=${reihe} nur=${new URLSearchParams(ort.split("?")[1]).get("nur")} />`;
   else inhalt = html`<${Rangliste} reihe=${reihe} />`;
 
-  return html`<${Kontext.Provider} value=${{ aendern, daten, einstellung, gehe, melde, neuLaden, oeffne: setDialog, person, rufe, setPerson, uebernimm, zuruecknehmen }}>
+  return html`<${Kontext.Provider} value=${{ aendern, daten, einstellung, gehe, melde, neuLaden, oeffne: setDialog, ordne, person, rufe, setPerson, uebernimm, zuruecknehmen }}>
     <header class="leiste"><div>
       <${Link} class="marke" href="/">${daten.einstellungen.titel}<//>
       <nav aria-label="Seiten">${SEITEN.map(([ziel, text, icon]) => html`<${Link} key=${ziel} href=${ziel} aria-current=${pfad === ziel ? "page" : null}><${Icon} name=${icon} size=${22} /><span>${text}</span>${ziel === "/neu" && neue > 0 && html`<b class="zahl">${neue}<span class="versteckt"> neue</span></b>`}<//>`)}</nav>

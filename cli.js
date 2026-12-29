@@ -6,7 +6,8 @@
 //   cli.js zeig <id>                            alle Angaben, Bilder und Dateipfade einer Wohnung
 //   cli.js setz <id> <datei.json>               Felder ändern
 //   cli.js neu <datei.json>                     Fund(e) der täglichen Suche in „Neu gefunden“ eintragen
-//   cli.js pruefen                              Sind die Inserate noch online? Hat sich der Preis geändert?
+//   cli.js pruefen                              Einmal am Tag: Sind die Inserate noch online? Hat sich der Preis geändert?
+//   cli.js inserat <id> online|offline          Ergebnis einer Prüfung im Browser eintragen
 //   cli.js laden <id>                           Eckdaten und Fotos von willhaben (nach)laden
 //   cli.js bild <id> <datei|https-Link> [plan] [Titel]
 //   cli.js bildart <bild-id> foto|plan|titelbild|weg
@@ -20,6 +21,7 @@ import path from "node:path";
 
 import { bildTyp, holeBilder, holeInserat, kannSofort } from "./lib/import.js";
 import { zeichneGrundriss } from "./lib/grundriss.js";
+import { pruefeInserate } from "./lib/pruefen.js";
 import { createStore } from "./lib/store.js";
 import { berechneWege, sucheAdresse } from "./lib/wege.js";
 import { FELDER, euro, punkte, qmText, rangliste, stockKurz } from "./public/gemeinsam.js";
@@ -34,7 +36,7 @@ const mitPfad = (w) => ({ ...w, bilder: w.bilder.map((b) => ({ ...b, datei: path
 async function laden(w) {
   if (!kannSofort(w.url)) throw new Error("Nur willhaben-Links lassen sich direkt laden. Andere Seiten bitte im Browser lesen.");
   const { offline, felder, bilder } = await holeInserat(w.url);
-  if (offline) { store.aendern(w.id, { inserat: "offline" }); return "Inserat ist offline."; }
+  if (offline) { store.inseratStand(w.id, "offline"); return "Inserat ist offline."; }
   // Schon Eingetragenes bleibt stehen.
   const neu = Object.fromEntries(Object.entries(felder).filter(([k]) => w[k] === undefined || k === "inserat" || (k === "titel" && /willhaben/.test(w.titel))));
   store.aendern(w.id, neu);
@@ -76,32 +78,13 @@ async function neueFunde(eingabe) {
   return ergebnis;
 }
 
-// Übernimmt neue Preise aus dem Inserat, ohne selbst eingetragene Werte zu überschreiben.
 async function pruefen() {
-  const meldungen = [];
-  for (const w of [...store.liste("auswahl"), ...store.liste("neu")].filter((x) => kannSofort(x.url))) {
-    try {
-      const { offline, felder } = await holeInserat(w.url);
-      if (offline || felder.inserat === "offline") {
-        if (w.inserat !== "offline") { store.aendern(w.id, { inserat: "offline" }); meldungen.push(`${w.titel} (${w.liste}): Inserat ist nicht mehr online`); }
-      } else {
-        const werte = w.inserat === "online" ? {} : { inserat: "online" };
-        const alt = w.inseratMiete;
-        if (felder.miete > 0 && alt !== felder.miete) {
-          werte.inseratMiete = felder.miete;
-          if (alt > 0) {
-            werte.mieteAlt = alt;
-            if (w.miete === alt) werte.miete = felder.miete;
-            if (w.warm > 0) werte.warm = Math.round((w.warm + felder.miete - alt) * 100) / 100;
-            meldungen.push(`${w.titel} (${w.liste}): Preis ${felder.miete < alt ? "gesenkt" : "erhöht"} von ${euro(alt)} auf ${euro(felder.miete)}`);
-          }
-        }
-        if (Object.keys(werte).length) store.aendern(w.id, werte);
-      }
-    } catch (f) { console.error(`${w.titel}: ${f.message}`); }
-    await new Promise((r) => setTimeout(r, 700));
-  }
-  return meldungen.length ? meldungen.join("\n") : "Alle Inserate unverändert.";
+  const { aenderungen, unklar, online, offline } = await pruefeInserate(store);
+  return [
+    `Inserate geprüft: ${online} online, ${offline} nicht mehr online${unklar.length ? `, ${unklar.length} unklar` : ""}.`,
+    aenderungen.length ? `Geändert:\n${aenderungen.map((z) => `- ${z}`).join("\n")}` : "Geändert: nichts.",
+    unklar.length && `Bitte im Browser prüfen und mit "inserat <id> online|offline" eintragen:\n${unklar.map((u) => `- ${u.id} | ${u.titel} | ${u.url}`).join("\n")}`,
+  ].filter(Boolean).join("\n");
 }
 
 async function bild(id, quelle, art = "foto", titel = "") {
@@ -134,6 +117,7 @@ try {
     case "setz": { const w = store.aendern(rest[0], liesJson(rest[1])); ausgabe(`ok: ${w.titel}, ${punkte(w, store.einstellungen()).gesamt} Punkte`); break; }
     case "neu": ausgabe(await neueFunde(liesJson(rest[0]))); break;
     case "pruefen": ausgabe(await pruefen()); break;
+    case "inserat": ausgabe(`ok: ${store.inseratStand(rest[0], rest[1]).titel} ist ${rest[1]}`); break;
     case "laden": ausgabe(await laden(muss(rest[0]))); break;
     case "bild": ausgabe(await bild(rest[0], rest[1], rest[2] === "plan" ? "plan" : "foto", rest.slice(rest[2] === "plan" ? 3 : 2).join(" "))); break;
     case "bildart": store.bildAendern(rest[0], { foto: { art: "foto" }, plan: { art: "plan" }, titelbild: { titelbild: true }, weg: { geloescht: true } }[rest[1]]); ausgabe("ok"); break;

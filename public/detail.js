@@ -1,5 +1,5 @@
 import { Preis, Punkte, StatusWahl, Tabelle, eckdaten, warmHinweis } from "./ansichten.js";
-import { Icon, Link, Sterne, Termin, TerminFormular, Textliste, Wert, fotos, kartenLink, plaene, useApp, wirdAufbereitet, zeitText } from "./bausteine.js";
+import { Icon, Link, Sterne, Termin, TerminFormular, Textliste, Wert, fotos, kartenLink, plaene, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
 import { ABZUG, FELD, FELDER, GRUPPEN, euro, punkte, qmText, warnungen, wertText } from "./gemeinsam.js";
 import { html, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
@@ -182,6 +182,7 @@ export function Detail({ w, rang }) {
     ${wartet && html`<div class="meldung-block"><p>${daten.aussen ? "Diese Seite ist noch nicht freigegeben. Das Portfolio startet, sobald es jemand zu Hause bestätigt." : `Dieser Link kam über die geteilte Seite. Soll ${daten.einstellungen.helfer} das Portfolio erstellen?`}</p>${!daten.aussen && html`<button class="knopf haupt" onClick=${starte}><${Icon} name="funke" size=${18} />Portfolio erstellen</button>`}</div>`}
     ${letzter?.status === "fehler" && html`<div class="meldung-block schlecht"><p><b>Nicht geschafft:</b> ${letzter.antwort}</p></div>`}
     <div class="detail-leiste"><${StatusWahl} w=${w} />${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${17} /></a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />Karte</a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div>
+    ${w.url && w.geprueft && html`<p class="pruefung">${w.inserat === "offline" ? "Das Inserat ist nicht mehr online, die Wohnung kann schon vergeben sein. Zuletzt geprüft" : "Das Inserat ist online, geprüft"} ${wannText(w.geprueft)}.</p>`}
     ${warnung.length > 0 && html`<ul class="warnungen">${warnung.map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`}
     <p class="fazit"><${Wert} w=${w} name="kurz" leer="Kurzes Fazit eintragen" /></p>
     <ul class="eckdaten gross">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>

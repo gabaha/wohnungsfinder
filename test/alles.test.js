@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 
 import { zeichneGrundriss } from "../lib/grundriss.js";
 import { felderAus } from "../lib/import.js";
+import { pruefeInserate } from "../lib/pruefen.js";
 import { createStore } from "../lib/store.js";
 import { STANDARD, inseratSchluessel, preisText, leseZahl, linksAus, monateBis, punkte, rangliste } from "../public/gemeinsam.js";
 import { createApp, wienNachUtc } from "../server.js";
@@ -64,6 +65,75 @@ test("Preisänderung wird gemeldet", () => {
   assert.equal(preisText({ mieteAlt: 750, inseratMiete: 699 }), "Preis gesenkt: 699 € statt 750 €");
   assert.equal(preisText({ mieteAlt: 699, inseratMiete: 720 }), "Preis erhöht: 720 € statt 699 €");
   assert.equal(preisText({ inseratMiete: 699 }), "");
+});
+
+test("Tägliche Prüfung: online, verschwunden, unklar, neuer Preis", async () => {
+  const s = createStore(path.join(ordner, "pruefung"));
+  const willhaben = (n) => `https://www.willhaben.at/iad/immobilien/d/mietwohnungen/ort/wohnung-${n}/`;
+  const zeile = "<h1>Musterstr. 5, Top 3</h1>";
+  const weiter = (ziel) => new Response(null, { status: 301, headers: { location: ziel } });
+  const antworten = {
+    [willhaben(1000001)]: () => new Response(seite),
+    [willhaben(1000002)]: () => new Response("", { status: 404 }),
+    [willhaben(1000003)]: () => weiter("https://www.willhaben.at/iad/immobilien/?fromExpiredAdId=1000003"),
+    "https://www.willhaben.at/iad/immobilien/?fromExpiredAdId=1000003": () => new Response("Liste"),
+    [willhaben(1000004)]: () => new Response("", { status: 503 }),
+    [willhaben(1000005)]: () => new Response("Bitte bestätigen, dass du kein Roboter bist"),
+    "https://www.wag.at/wohnung/71": () => new Response(`${zeile}<script>"Seite nicht gefunden"</script>`),
+    "https://www.wag.at/wohnung/72": () => weiter("/wohnungen/"),
+    "https://www.wag.at/wohnungen/": () => new Response(zeile),
+    "https://www.wag.at/wohnung/73": () => new Response("Immobilie nicht gefunden"),
+    "https://www.wag.at/wohnung/74": () => new Response("Willkommen"),
+    "https://www.wag.at/wohnung/75": () => weiter("/consent/"),
+    "https://www.wag.at/consent/": () => new Response("Cookies"),
+  };
+  const gefragt = [];
+  const netz = async (url) => { gefragt.push(String(url)); return antworten[String(url)](); };
+  const soll = {
+    [willhaben(1000001)]: "online", [willhaben(1000002)]: "offline", [willhaben(1000003)]: "offline", [willhaben(1000004)]: "unklar", [willhaben(1000005)]: "unklar",
+    "https://www.wag.at/wohnung/71": "online", "https://www.wag.at/wohnung/72": "offline", "https://www.wag.at/wohnung/73": "offline", "https://www.wag.at/wohnung/74": "unklar", "https://www.wag.at/wohnung/75": "unklar",
+    "https://fremde-seite.example/9": "unklar",
+  };
+  const ids = Object.fromEntries(Object.keys(soll).map((url) => [url, s.anlegen({ titel: url, url, adresse: "Musterstraße 5", inserat: "online", inseratMiete: 600, miete: 600, warm: 700 }).id]));
+  s.anlegen({ titel: "Ohne Link" });
+  const vorher = s.wohnung(ids["https://www.wag.at/wohnung/71"]).geaendert;
+  const ergebnis = await pruefeInserate(s, { abruf: netz, pause: 0 });
+  for (const [url, stand] of Object.entries(soll)) {
+    const w = s.wohnung(ids[url]);
+    assert.equal(w.inserat, stand === "offline" ? "offline" : "online", url);
+    assert.equal(Boolean(w.geprueft), stand !== "unklar", url);
+    assert.equal(Boolean(w.offlineSeit), stand === "offline", url);
+  }
+  assert.deepEqual([ergebnis.online, ergebnis.offline, ergebnis.unklar.length], [2, 4, 5]);
+  assert.ok(!gefragt.some((u) => u.includes("fremde-seite")), "unbekannte Seiten ruft der Rechner nicht ab");
+  assert.equal(s.wohnung(ids["https://www.wag.at/wohnung/71"]).geaendert, vorher, "eine Prüfung ist keine Änderung");
+  const neu = s.wohnung(ids[willhaben(1000001)]);
+  assert.deepEqual([neu.miete, neu.warm, neu.mieteAlt], [523.3, 623.3, 600]);
+  assert.match(ergebnis.aenderungen.join(), /Preis gesenkt von 600 € auf 523 €/);
+  assert.match(punkte(s.wohnung(ids[willhaben(1000002)])).abzuege.join(), /Nicht mehr online seit \d+\. /);
+
+  // Am nächsten Tag: nichts doppelt melden, Zurückgekehrte erkennen.
+  antworten[willhaben(1000002)] = () => new Response(seite);
+  const zweites = await pruefeInserate(s, { abruf: netz, pause: 0 });
+  assert.deepEqual(zweites.aenderungen.map((z) => z.split(": ").at(-1)).sort(), ["Inserat ist wieder online", "Preis gesenkt von 600 € auf 523 €"]);
+  assert.equal(s.wohnung(ids[willhaben(1000002)]).offlineSeit, undefined);
+  s.close();
+});
+
+test("Tägliche Prüfung: Ist plötzlich fast alles weg, bleibt alles stehen", async () => {
+  const s = createStore(path.join(ordner, "ausfall"));
+  for (let n = 1; n <= 5; n += 1) s.anlegen({ titel: `W${n}`, url: `https://www.willhaben.at/iad/immobilien/d/mietwohnungen/ort/w-200000${n}/`, inserat: "online" });
+  const ergebnis = await pruefeInserate(s, { abruf: async () => new Response("", { status: 404 }), pause: 0 });
+  assert.deepEqual([ergebnis.offline, ergebnis.unklar.length], [0, 5]);
+  assert.ok(s.liste("auswahl").every((w) => w.inserat === "online"));
+  s.close();
+});
+
+test("Links mit eigener Nummer sind verschiedene Wohnungen", () => {
+  const liste = "https://www.isg-wohnen.at/wohnbau/freie-wohnungen/?apartment_id=";
+  assert.notEqual(inseratSchluessel(`${liste}17286748`), inseratSchluessel(`${liste}16817665`));
+  assert.equal(inseratSchluessel(`${liste}17286748&utm_source=mail&utm_id=9999`), inseratSchluessel(`${liste}17286748`));
+  assert.equal(inseratSchluessel("https://example.org/details/?id=17263231"), "example.org/details?id=17263231");
 });
 
 test("Inserat wird in Felder übersetzt", () => {

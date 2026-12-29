@@ -69,6 +69,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 32px var(--rand) calc(64px + 
 .kopfzeile > div:not(.umschalter) { display: flex; align-items: center; gap: 8px 20px; }
 .kopfzeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
 .hinweis { max-width: 68ch; margin-bottom: 16px; color: var(--tinte-2); }
+.filter + .hinweis { margin-top: -6px; }
+.hinweis + .hinweis { margin-top: -8px; }
+.pruefung { margin-top: 12px; color: var(--tinte-2); }
 .ruhig { padding: 28px 24px; border: 1px dashed #8b9a92; border-radius: 6px; }
 .leer-seite { max-width: 60ch; padding: 48px 0; }
 main.leer-seite { padding-left: var(--rand); padding-right: var(--rand); }
@@ -137,7 +140,14 @@ progress.offen::-moz-progress-bar { background: #a9b7b0; }
 .stand select { width: auto; max-width: 100%; min-height: 42px; padding: 6px 34px 6px 12px; font-weight: 600; }
 .stand-termin select, .stand-zusage select { background: var(--gelb-hell); }
 .termin-marke { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 12px; border-radius: 4px; background: var(--gelb); color: var(--tinte); font-weight: 600; text-decoration: none; }
-.verschieben { display: flex; margin-left: auto; }
+
+/* Eigene Reihenfolge */
+.platz { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--linie); background: #f4f7f5; }
+.platz select { width: auto; margin-right: 4px; padding: 6px 42px 6px 14px; border-color: var(--tinte); background: var(--tinte) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 20px; color: #fff; font-size: 19px; font-weight: 720; appearance: none; }
+.platz option { background: #fff; color: var(--tinte); }
+.platz .knopf { width: 48px; padding: 0; }
+.mit-platz { grid-template-rows: auto 1fr auto; }
+.mit-platz .bildpaar { grid-row: 2 / 4; }
 
 .teilen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; margin: 32px 0 0; }
 .teilen > div:first-child { flex: 1 1 340px; max-width: 64ch; }
@@ -320,6 +330,9 @@ dialog::backdrop { background: #14201bb0; }
 @media (max-width: 1080px) {
   .karte { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
   .bildpaar { grid-row: 1 / 4; }
+  .mit-platz { grid-template-rows: auto auto 1fr auto; }
+  .mit-platz .bildpaar { grid-row: 2 / 5; }
+  .mit-platz .karte-zahlen { grid-row: 2; }
   .karte-zahlen { grid-column: 2; grid-row: 1; display: flex; justify-content: space-between; align-items: end; gap: 20px; padding: 18px 24px 0; text-align: left; }
   .karte-zahlen .punkte { margin: 0; min-width: 130px; }
   .karte-text { grid-column: 2; padding-top: 12px; }

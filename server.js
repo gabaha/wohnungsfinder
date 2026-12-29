@@ -144,7 +144,8 @@ export function createApp({ store, code = "", hosts = [], einladung = "", abruf 
       if (kannSofort(url)) {
         try {
           const { offline, felder, bilder } = await holeInserat(url, abruf);
-          store.aendern(w.id, offline ? { inserat: "offline", titel: "Inserat nicht mehr online" } : felder);
+          store.aendern(w.id, offline ? { titel: "Inserat nicht mehr online" } : felder);
+          if (offline) store.inseratStand(w.id, "offline");
           // Die Fotos kommen nach, die Eckdaten sind schon sichtbar.
           if (bilder.length) holeBilder(store, w.id, bilder, abruf).catch((f) => console.error("Fotos:", f.message));
         } catch (f) {

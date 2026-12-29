@@ -12,7 +12,8 @@
 //   cli.js bild <id> <datei|https-Link> [plan] [Titel]
 //   cli.js bildart <bild-id> foto|plan|titelbild|weg
 //   cli.js skizze <id> <plan.json> [Titel]      Grundriss-Skizze zeichnen und eintragen (Format: lib/grundriss.js)
-//   cli.js wege <id>                            Lage und Gehzeiten berechnen
+//   cli.js wege <id>                            Lage, Gehzeiten, Steigung und Hochwasserzone berechnen
+//   cli.js einstellung <name> <datei.json>      zentren, ziele oder aerzte eintragen
 //   cli.js fertig|fehler <auftrag-id> "<Antwort>"
 //   cli.js felder                               erlaubte Felder und Werte
 //   cli.js wiederherstellen <sicherung.json>    Sicherung in einen leeren Datenordner einspielen
@@ -24,14 +25,15 @@ import { zeichneGrundriss } from "./lib/grundriss.js";
 import { pruefeInserate } from "./lib/pruefen.js";
 import { createStore } from "./lib/store.js";
 import { berechneWege, sucheAdresse } from "./lib/wege.js";
-import { FELDER, euro, punkte, qmText, rangliste, stockKurz } from "./public/gemeinsam.js";
+import { FELDER, euro, nochPruefen, punkte, qmText, rangliste, stockKurz, warnungen } from "./public/gemeinsam.js";
 
 const [befehl, ...rest] = process.argv.slice(2);
 const store = createStore();
 const ausgabe = (wert) => console.log(typeof wert === "string" ? wert : JSON.stringify(wert, null, 1));
 const liesJson = (datei) => JSON.parse(fs.readFileSync(datei === "-" ? 0 : datei, "utf8"));
 const muss = (id) => { const w = store.wohnung(id); if (!w) throw new Error(`Wohnung ${id} nicht gefunden.`); return w; };
-const mitPfad = (w) => ({ ...w, bilder: w.bilder.map((b) => ({ ...b, datei: path.join(store.bildOrdner, path.basename(b.url)) })) });
+// „nochPruefen“ nennt, was im Alter besonders zählt und noch niemand in Text, Fotos und Plan nachgesehen hat.
+const mitPfad = (w) => ({ ...w, nochPruefen: nochPruefen(w), bilder: w.bilder.map((b) => ({ ...b, datei: path.join(store.bildOrdner, path.basename(b.url)) })) });
 
 async function laden(w) {
   if (!kannSofort(w.url)) throw new Error("Nur willhaben-Links lassen sich direkt laden. Andere Seiten bitte im Browser lesen.");
@@ -55,7 +57,7 @@ async function wege(w) {
   if (ort) Object.assign(felder, { lat: punkt[0], lon: punkt[1], stadtteil: w.stadtteil || (karteBesser ? undefined : ort.stadtteil) || undefined });
   if (!punkt.every(Number.isFinite)) throw new Error("Weder Adresse noch Koordinaten bekannt.");
   const zentrum = e.zentren[w.ort] || Object.entries(e.zentren).find(([name]) => String(w.ort || "").includes(name))?.[1];
-  const { felder: zeiten, extras } = await berechneWege(punkt, { zentrum, ziele: e.ziele });
+  const { felder: zeiten, extras } = await berechneWege(punkt, { zentrum, ziele: e.ziele, aerzte: e.aerzte });
   const andere = (w.extras || []).filter((x) => !extras.some((y) => y.name === x.name));
   store.aendern(w.id, { ...felder, ...zeiten, extras: [...andere, ...extras] });
   return { ...zeiten, extras, lage: ort && !karteBesser ? (ort.genau ? "genaue Adresse" : nurStrasse ? "nur Straße, Hausnummer fehlt" : "Adresse ungefähr") : "nur Kartenpunkt des Inserats, kann falsch liegen", stadtteil: felder.stadtteil };
@@ -73,7 +75,8 @@ async function neueFunde(eingabe) {
     let w = store.anlegen({ ...felder, liste: "neu", quelle: "täglich", titel: felder.titel || felder.adresse || "Neue Wohnung" });
     if (kannSofort(w.url)) { try { await laden(w); w = store.wohnung(w.id); } catch (f) { console.error(f.message); } }
     for (const url of bildLinks.slice(0, 12)) try { await bild(w.id, url); } catch (f) { console.error(f.message); }
-    ergebnis.push({ id: w.id, titel: w.titel, ergebnis: "eingetragen", bilder: store.wohnung(w.id).bilder.length });
+    w = store.wohnung(w.id);
+    ergebnis.push({ id: w.id, titel: w.titel, ergebnis: "eingetragen", bilder: w.bilder.length, achtung: warnungen(w, store.einstellungen()) });
   }
   return ergebnis;
 }
@@ -127,6 +130,7 @@ try {
       break;
     }
     case "wege": ausgabe(await wege(muss(rest[0]))); break;
+    case "einstellung": store.setzeEinstellung(rest[0], liesJson(rest[1])); ausgabe("ok"); break;
     case "fertig": store.auftragEnde(rest[0], "erledigt", rest.slice(1).join(" ")); ausgabe("ok"); break;
     case "fehler": store.auftragEnde(rest[0], "fehler", rest.slice(1).join(" ")); ausgabe("ok"); break;
     case "wiederherstellen": ausgabe(`${store.wiederherstellen(liesJson(rest[0]))} Wohnungen wiederhergestellt.`); break;

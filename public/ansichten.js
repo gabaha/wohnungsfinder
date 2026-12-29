@@ -1,5 +1,5 @@
-import { Dialog, Icon, Link, Termin, fotos, kartenLink, naechsterTermin, plaene, tagText, terminText, useApp, wannText, wirdAufbereitet } from "./bausteine.js";
-import { KRITERIEN, STATUS, STATUS_ENDE, euro, monateBis, ohneUmbruch, preisText, punkte, qmPreis, qmText, sterneSchnitt, stockKurz, warnungen, wertText, FELD } from "./gemeinsam.js";
+import { Dialog, Icon, Link, Termin, Warnungen, fotos, naechsterTermin, plaene, tagText, terminText, useApp, wannText, wirdAufbereitet } from "./bausteine.js";
+import { KRITERIEN, STATUS, STATUS_ENDE, VOR_ORT, euro, kartenLink, klimaListe, monateBis, ohneUmbruch, preisText, punkte, qmPreis, qmText, sommer, sterneSchnitt, stockKurz, wertText, winter, FELD } from "./gemeinsam.js";
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 const komma = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
@@ -49,6 +49,13 @@ export function StatusWahl({ w }) {
   return html`<label class=${`stand stand-${w.status}`}><span class="versteckt">Stand</span><select value=${w.status} onChange=${setze}>${Object.entries(STATUS).map(([k, t]) => html`<option value=${k} selected=${k === w.status}>${t}</option>`)}</select></label>`;
 }
 
+// "Im Sommer: wird heiß" und "Im Winter: hält gut warm", solange dazu etwas bekannt ist.
+function KlimaKurz({ w }) {
+  const zeilen = klimaListe(w).slice(0, 2).filter((z) => z.stufe !== "offen");
+  return zeilen.length > 0 && html`<ul class="klima-kurz">${zeilen.map((z) => html`<li key=${z.key} class=${`stufe-${z.stufe}`}><${Icon} name=${z.icon} size=${19} />${z.titel}: ${z.kurz}</li>`)}</ul>`;
+}
+const KartenKnopf = ({ w }) => (w.adresse || w.lat) && html`<a href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${17} />Google Maps</a>`;
+
 // Eigene Reihenfolge: Platz auswählen oder Schritt für Schritt schieben.
 function Platz({ w, rang, platz }) {
   return html`<div class="platz">
@@ -61,7 +68,6 @@ function Platz({ w, rang, platz }) {
 function Karte({ w, rang, platz }) {
   const termin = naechsterTermin(w);
   const offen = (w.fragen || []).filter((f) => !f.erledigt).length;
-  const warnung = warnungen(w, useApp().daten.einstellungen);
   return html`<article class=${platz ? "karte mit-platz" : "karte"} id=${`karte-${w.id}`}>
     ${platz && html`<${Platz} w=${w} rang=${rang} platz=${platz} />`}
     <${Bildpaar} w=${w} rang=${platz ? null : rang} />
@@ -70,7 +76,8 @@ function Karte({ w, rang, platz }) {
       <p class="ort">${[w.ort, w.stadtteil].filter(Boolean).join(", ")}${zentrumText(w) && html`<span> ${zentrumText(w)}</span>`}</p>
       <ul class="eckdaten">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>
       ${wirdAufbereitet(w) && html`<p class="arbeit" role="status"><${Icon} name="funke" size=${18} />Wird gerade aufbereitet</p>`}
-      ${warnung.length > 0 && html`<ul class="warnungen">${warnung.map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`}
+      <${KlimaKurz} w=${w} />
+      <${Warnungen} w=${w} />
       ${((w.vorteile || []).length > 0 || (w.nachteile || []).length > 0) && html`<div class="kurzliste">
         <ul>${(w.vorteile || []).slice(0, 2).map((t) => html`<li key=${t}><${Icon} name="plus" size=${17} />${t}</li>`)}</ul>
         <ul class="minus">${(w.nachteile || []).slice(0, 2).map((t) => html`<li key=${t}><${Icon} name="minus" size=${17} />${t}</li>`)}</ul>
@@ -82,11 +89,12 @@ function Karte({ w, rang, platz }) {
       ${termin && html`<${Link} class="termin-marke" href=${`/w/${w.id}#termine`}><${Icon} name="kalender" size=${18} />${terminText(termin.beginn, true)} Uhr<//>`}
       ${offen > 0 && html`<${Link} href=${`/w/${w.id}#fragen`}>${offen} ${offen === 1 ? "Frage" : "Fragen"} offen<//>`}
       ${w.notizen.length > 0 && html`<${Link} href=${`/w/${w.id}#notizen`}>${w.notizen.length} ${w.notizen.length === 1 ? "Notiz" : "Notizen"}<//>`}
+      <${KartenKnopf} w=${w} />
     </footer>
   </article>`;
 }
 
-// Einladung für die Familie: Der Link öffnet die Seite auf jedem Handy, der Code ist schon dabei.
+// Einladung für die Familie: Der Link öffnet die Seite auf jedem Handy, der Schlüssel steckt darin.
 function Teilen() {
   const { daten, melde, rufe } = useApp();
   const [link, setLink] = useState("");
@@ -94,7 +102,7 @@ function Teilen() {
   useEffect(() => { rufe("GET", "/api/teilen").then((x) => setLink(x.link)).catch(() => {}); }, []);
   const kopiere = async () => { try { await navigator.clipboard.writeText(link); melde("Link kopiert."); } catch { melde("Kopieren hat nicht geklappt."); } };
   const teile = () => navigator.share({ title: daten.einstellungen.titel, url: link }).catch((f) => { if (f.name !== "AbortError") kopiere(); });
-  return html`<section class="block teilen nicht-drucken"><div><h2>Mit der Familie teilen</h2><p>Der Link öffnet diese Seite auf jedem Handy, ohne App. Der Zugangscode steckt schon drin, also bitte nur an die Familie schicken.</p></div>
+  return html`<section class="block teilen nicht-drucken"><div><h2>Mit der Familie teilen</h2><p>Der Link öffnet diese Seite auf jedem Handy, ohne App und ohne Anmeldung. Wer ihn hat, sieht und ändert alles mit. Schick ihn deshalb nur an die Familie.</p></div>
     <div class="knoepfe">${navigator.share && html`<button class="knopf haupt" disabled=${!link} onClick=${teile}><${Icon} name="laden" size=${18} />Link schicken</button>`}<button class=${`knopf ${navigator.share ? "" : "haupt"}`} disabled=${!link} onClick=${kopiere}>Link kopieren</button></div></section>`;
 }
 
@@ -179,12 +187,17 @@ const SPALTEN = [
   { key: "parken", kopf: "Parkplatz", zeige: (w) => wertText(FELD.parken, w.parken), wert: (w) => ({ inklusive: 3, mietbar: 2, oeffentlich: 1, keiner: 0 })[w.parken] },
   { key: "frei", kopf: "Balkon, Garten", zeige: (w) => (w.frei === "keiner" ? "keiner" : ohneUmbruch(w.freiInfo || wertText(FELD.frei, w.frei))), wert: (w) => ({ eigen: 2, gemeinsam: 1, keiner: 0 })[w.frei] },
   { key: "kueche", kopf: "Küche", zeige: (w) => wertText(FELD.kueche, w.kueche), wert: (w) => ({ ja: 2, teilweise: 1, nein: 0 })[w.kueche] },
+  { key: "bad", kopf: "Dusche, Wanne", zeige: (w) => wertText(FELD.einstieg, w.einstieg), wert: (w) => ({ bodeneben: 3, stufe: 2, hoch: 1, wanne: 0 })[w.einstieg] },
+  { key: "waesche", kopf: "Waschmaschine", zeige: (w) => wertText(FELD.waschmaschine, w.waschmaschine), wert: (w) => ({ ja: 2, haus: 1, nein: 0 })[w.waschmaschine] },
+  { key: "sommer", kopf: "Im Sommer", zeige: (w) => sommer(w).stufe !== "offen" && html`${sommer(w).kurz}${w.dach === "ja" && html`<small>Dachgeschoss${w.klima === "ja" ? " mit Klimaanlage" : ""}</small>`}`, wert: (w) => sommer(w).wert, besser: "hoch" },
+  { key: "winter", kopf: "Im Winter", zeige: (w) => winter(w).stufe !== "offen" && html`${winter(w).kurz}<small>${w.hwb >= 5 ? `HWB ${komma(w.hwb)}` : `Klasse ${w.energieklasse}`}</small>`, wert: (w) => winter(w).wert, besser: "hoch" },
   { key: "zentrum", kopf: "Ins Zentrum", zeige: (w) => typeof w.gehZentrum === "number" && `${w.gehZentrum} min`, wert: (w) => w.gehZentrum, besser: "tief" },
   { key: "einkauf", kopf: "Supermarkt", zeige: (w) => typeof w.gehEinkauf === "number" && `${w.gehEinkauf} min`, wert: (w) => w.gehEinkauf, besser: "tief" },
+  { key: "eben", kopf: "Bergauf", zeige: (w) => typeof w.bergauf === "number" && `${w.bergauf} m`, wert: (w) => w.bergauf, besser: "tief" },
+  { key: "arzt", kopf: "Hausarzt", zeige: (w) => typeof w.gehArzt === "number" && `${w.gehArzt} min`, wert: (w) => w.gehArzt, besser: "tief" },
   { key: "freiAb", kopf: "Frei ab", zeige: (w) => w.freiAb, wert: (w) => monateBis(w.freiAb) },
   { key: "befristung", kopf: "Befristung", zeige: (w) => w.befristung, wert: (w) => (/unbefristet/i.test(w.befristung || "") ? 99 : parseInt(w.befristung, 10) || undefined) },
   { key: "einmalig", kopf: "Einmalig", zeige: (w) => (w.einmalig ?? w.kaution) && euro(w.einmalig ?? w.kaution), wert: (w) => w.einmalig ?? w.kaution, besser: "tief" },
-  { key: "hwb", kopf: "Heizbedarf", zeige: (w) => w.hwb && `HWB ${komma(w.hwb)}`, wert: (w) => w.hwb, besser: "tief" },
   { key: "sterne", kopf: "Sterne", zeige: (w) => sterneSchnitt(w) && `${komma(sterneSchnitt(w))} von 5`, wert: sterneSchnitt, besser: "hoch" },
   { key: "inserat", kopf: "Inserat", zeige: (w) => (w.url ? { online: "online", offline: "nicht mehr online" }[w.inserat] : "kein Link"), wert: (w) => ({ online: 1, offline: 0 })[w.inserat] },
   { key: "stand", kopf: "Stand", zeige: (w) => STATUS[w.status], wert: (w) => Object.keys(STATUS).indexOf(w.status) },
@@ -248,10 +261,11 @@ export function Neu() {
         <div class="karte-text"><h2><${Link} href=${`/w/${w.id}`}>${w.titel}<//></h2>
           <p class="ort">${[w.ort, w.stadtteil].filter(Boolean).join(", ")}${zentrumText(w) && html`<span> ${zentrumText(w)}</span>`}</p>
           <ul class="eckdaten">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>
-          ${warnungen(w, daten.einstellungen).length > 0 && html`<ul class="warnungen">${warnungen(w, daten.einstellungen).map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`}
+          <${KlimaKurz} w=${w} />
+          <${Warnungen} w=${w} />
           ${w.hinweis && html`<p>${w.hinweis}</p>`}</div>
         <div class="karte-zahlen"><${Preis} w=${w} /><${Punkte} wertung=${w.wertung} /></div>
-        <footer><button class="knopf haupt" onClick=${() => nimm(w)}><${Icon} name="plus" />In die Rangliste</button><button class="knopf" onClick=${() => verwirf(w)}>Nicht interessant</button>${w.url && html`<a href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${16} /></a>`}</footer>
+        <footer><button class="knopf haupt" onClick=${() => nimm(w)}><${Icon} name="plus" />In die Rangliste</button><button class="knopf" onClick=${() => verwirf(w)}>Nicht interessant</button>${w.url && html`<a href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${16} /></a>`}<${KartenKnopf} w=${w} /></footer>
       </article>`)}</div></div>`)}
   </section>`;
 }
@@ -268,6 +282,7 @@ export function Termine() {
       <div class="termin-info">
         <p>${(w.adresse || w.lat) && html`<a href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />${[w.adresse, w.ort].filter(Boolean).join(", ")}</a>`}${w.telefon && html`<a href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />${w.telefon}</a>`}</p>
         ${(w.fragen || []).some((f) => !f.erledigt) && html`<h3>Dort fragen</h3><ul class="fragen-kurz">${w.fragen.filter((f) => !f.erledigt).map((f) => html`<li key=${f.text}>${f.text}</li>`)}</ul>`}
+        ${t.art === "besichtigung" && html`<h3>Dort anschauen</h3><ul class="fragen-kurz">${VOR_ORT.map((x) => html`<li key=${x}>${x}</li>`)}</ul><${Link} class="knopf" href=${`/drucken?nur=${w.id}`}><${Icon} name="drucken" size=${18} />Merkzettel drucken<//>`}
       </div></article>`)}
     ${vorbei.length > 0 && html`<h2 class="tag">Vorbei</h2>${vorbei.map(({ t, w }) => html`<article key=${t.id} class="termin-karte"><${Termin} t=${t} mitWohnung=${w} /></article>`)}`}
   </section>`;

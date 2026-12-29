@@ -74,7 +74,7 @@ export function createApp({ store, code = "", hosts = [], einladung = "", abruf 
     const daten = typ.startsWith("application/json") ? JSON.stringify(inhalt) : inhalt;
     res.writeHead(status, {
       "Content-Type": typ, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "SAMEORIGIN", "X-Robots-Tag": "noindex, nofollow",
-      "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'",
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; frame-src https://www.google.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'",
       ...kopf,
     });
     res.end(daten);
@@ -110,7 +110,7 @@ export function createApp({ store, code = "", hosts = [], einladung = "", abruf 
     const probe = crypto.createHmac("sha256", crypto.createHash("sha256").update(`wohnungsfinder:${String(eingabe || "").trim()}`).digest()).update("zugang").digest("hex");
     if (!gleich(probe, ausweis)) {
       fehlversuche.set(wer, [...(fehlversuche.get(wer) || []), jetzt]);
-      return sende(res, 403, { fehler: "Der Code stimmt nicht." });
+      return sende(res, 403, { fehler: "Dieser Link stimmt nicht oder gilt nicht mehr." });
     }
     const sicher = erster(req.headers["x-forwarded-proto"]) === "https" ? " Secure;" : "";
     return sende(res, 200, { ok: true }, undefined, { "Set-Cookie": `zugang=${ausweis}; Path=/; Max-Age=31536000; HttpOnly;${sicher} SameSite=Lax` });
@@ -251,10 +251,15 @@ export function createApp({ store, code = "", hosts = [], einladung = "", abruf 
       if (url.pathname === "/gesund") return sende(res, 200, { ok: true });
       if (ausweis && url.pathname === "/api/anmelden" && req.method === "POST") return eigeneHerkunft(req) ? await anmelden(req, res) : sende(res, 403, { fehler: "Ungültige Herkunft." });
 
+      // Ein Symbol am Startbildschirm hat am iPhone einen eigenen Speicher und muss sich selbst anmelden können.
+      if (ausweis && url.pathname === "/app.webmanifest" && darf(req)) {
+        const manifest = JSON.parse(fs.readFileSync(path.join(OEFFENTLICH, "app.webmanifest"), "utf8"));
+        return sende(res, 200, JSON.stringify({ ...manifest, start_url: `/#${encodeURIComponent(code)}` }), "application/manifest+json");
+      }
       const datei = url.pathname.match(/^\/((?:fonts|vendor|symbole)\/[\w.-]+|[\w-]+\.(?:js|css|webmanifest|svg|png))$/);
       if (req.method === "GET" && datei) return sendeDatei(req, res, OEFFENTLICH, datei[1], datei[1].startsWith("fonts/") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {});
       if (!darf(req)) {
-        if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bilder/")) return sende(res, 401, { fehler: "Bitte zuerst den Zugangscode eingeben." });
+        if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bilder/")) return sende(res, 401, { fehler: "Bitte zuerst den Link der Familie öffnen." });
         return sendeDatei(req, res, OEFFENTLICH, "anmelden.html");
       }
       if (url.pathname.startsWith("/api/")) return await api(req, res, url);
@@ -278,7 +283,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const code = String(process.env.WOHNUNG_CODE || "").trim();
   const hosts = (name, p) => { const h = String(process.env[name] || "").split(",").map((x) => x.trim()).filter(Boolean); return h.length ? [...h, `localhost:${p}`, `127.0.0.1:${p}`] : []; };
   // Der Teil nach # bleibt im Browser und wird nie an einen Server übertragen.
-  const einladung = aussen && code.length >= 8 && process.env.WOHNUNG_LINK ? `${process.env.WOHNUNG_LINK}#code=${encodeURIComponent(code)}` : "";
+  const einladung = aussen && code.length >= 8 && process.env.WOHNUNG_LINK ? `${process.env.WOHNUNG_LINK}#${encodeURIComponent(code)}` : "";
   http.createServer(createApp({ store, einladung, hosts: hosts("WOHNUNG_HOSTS", port) })).listen(port, "127.0.0.1", () => console.log(`Wohnungsfinder: http://127.0.0.1:${port}`));
   // Zweiter Eingang für einen Link nach außen: nur mit Zugangscode.
   if (aussen && code.length >= 8) http.createServer(createApp({ store, code, einladung, hosts: hosts("WOHNUNG_AUSSEN_HOSTS", aussen) })).listen(aussen, "127.0.0.1", () => console.log(`Mit Zugangscode: http://127.0.0.1:${aussen}`));

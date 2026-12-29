@@ -7,6 +7,9 @@ Die Seite läuft auf dem eigenen Rechner. Wohnungen, Fotos und Notizen liegen in
 ## Was sie kann
 
 - **Rangliste** nach Punkten oder in eigener Reihenfolge, mit Platzwahl an jeder Wohnung. Wie wichtig Miete, Lift, Lage und die anderen Kriterien sind, lässt sich einstellen.
+- **Karte** von Google Maps bei jeder Wohnung, ein Tipp öffnet die App. Dazu Gehzeiten zu Zentrum, Supermarkt, Hausarzt und Apotheke, die Steigung am Weg und die Hochwasserzone.
+- **Sommer und Winter**: Wird es heiß, hält es warm, und warum? Ein Dachgeschoss ohne Klimaanlage ist eigens markiert.
+- **Bequem und sicher**: Prüfliste für das Wohnen im Alter, von den Stufen bis zur Dusche, mit Merkzettel für die Besichtigung.
 - **Vergleich** der Top 10 als Tabelle, mit Preis pro m² und Markierung des besten Werts.
 - **Link einfügen**: Eckdaten und Fotos von willhaben sind sofort da.
 - **Online-Prüfung**: einmal am Tag, ob die Inserate noch da sind und ob sich der Preis geändert hat.
@@ -39,7 +42,7 @@ Danach läuft die Seite auf http://127.0.0.1:3340.
 
 ## Mit der Familie teilen
 
-Der zweite Eingang lässt nur Geräte mit Zugangscode herein. Er braucht eine öffentliche Adresse mit https, zum Beispiel über Tailscale Funnel oder einen Cloudflare Tunnel. Unter der Rangliste gibt es dann einen Knopf, der den Link samt Code verschickt. Der Code steht hinter dem `#`, dieser Teil bleibt im Browser und wird an keinen Server übertragen.
+Der zweite Eingang lässt nur Geräte mit Zugangscode herein. Er braucht eine öffentliche Adresse mit https, zum Beispiel über Tailscale Funnel oder einen Cloudflare Tunnel. Unter der Rangliste gibt es dann einen Knopf, der den Link verschickt. Der Link öffnet die Seite direkt, niemand muss etwas eintippen: Der Code steckt hinter dem `#`. Dieser Teil der Adresse wird beim Laden nicht übertragen, erst die Seite selbst meldet das Gerät damit an.
 
 Über den geteilten Link kann man alles ansehen und bearbeiten. Zwei Dinge gehen nur im eigenen Netz, weil sie ein Dienst auf dem Rechner ausführt: freie Aufträge und Portfolios von unbekannten Seiten.
 
@@ -56,13 +59,15 @@ node cli.js gate                    # offene Aufträge holen
 node cli.js zeig <id>               # alle Angaben einer Wohnung
 node cli.js setz <id> felder.json   # Angaben eintragen
 node cli.js skizze <id> plan.json   # Grundriss aus einer Raumliste zeichnen
-node cli.js wege <id>               # Gehzeiten berechnen
+node cli.js wege <id>               # Gehzeiten, Steigung und Hochwasserzone berechnen
 node cli.js fertig <auftrag> "Fertig."
 ```
 
 `node cli.js` zeigt alle Befehle, `node cli.js felder` alle Felder. Ohne diesen Dienst funktioniert die Seite genauso, dann ergänzt man Grundriss sowie Vor- und Nachteile selbst.
 
-Gehzeiten brauchen ein Zentrum je Ort, eingetragen in der Tabelle `einstellungen` unter `zentren`, zum Beispiel `{"Musterstadt": [48.1, 14.2]}`.
+Die Wege brauchen ein Zentrum je Ort. `node cli.js einstellung zentren datei.json` trägt es ein, zum Beispiel `{"Musterstadt": [48.1, 14.2]}`. Hausärzte kommen aus OpenStreetMap, dort fehlen manche oder sind veraltet. Eine eigene geprüfte Liste geht vor: `node cli.js einstellung aerzte datei.json` mit `[{"name": "Dr. Muster", "lat": 48.1, "lon": 14.2}]`.
+
+`zeig` nennt unter `nochPruefen`, was im Alter besonders zählt und noch niemand in Text, Fotos und Plan nachgesehen hat.
 
 ## Tägliche Prüfung
 
@@ -90,4 +95,4 @@ npm test
 
 ## Quellen
 
-Karten- und Wegdaten: © OpenStreetMap-Mitwirkende. Schrift: Archivo (SIL Open Font License, siehe `public/fonts/OFL.txt`). Oberfläche: Preact und htm (MIT beziehungsweise Apache 2.0). Fotos und Texte aus Inseraten gehören den Anbietern und sind nur für die private Suche gedacht.
+Wege, Geschäfte und Adressen: © OpenStreetMap-Mitwirkende. Karte: Google Maps. Höhen: Geländemodell von geoland.at über voibos und basemap.at. Hochwasserzonen: Risikogebiete HQ300 des Bundes (INSPIRE). Steigung und Hochwasserzone gelten nur für Österreich. Schrift: Archivo (SIL Open Font License, siehe `public/fonts/OFL.txt`). Oberfläche: Preact und htm (MIT beziehungsweise Apache 2.0). Fotos und Texte aus Inseraten gehören den Anbietern und sind nur für die private Suche gedacht.

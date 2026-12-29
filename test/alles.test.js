@@ -6,10 +6,11 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 
 import { zeichneGrundriss } from "../lib/grundriss.js";
-import { felderAus } from "../lib/import.js";
+import { felderAus, merkmaleAus } from "../lib/import.js";
 import { pruefeInserate } from "../lib/pruefen.js";
 import { createStore } from "../lib/store.js";
-import { STANDARD, inseratSchluessel, preisText, leseZahl, linksAus, monateBis, punkte, rangliste } from "../public/gemeinsam.js";
+import { abstandZurFlaeche, hoehenmeter, steigungText } from "../lib/wege.js";
+import { FELD, IMMER_PRUEFEN, STANDARD, alltagListe, dachText, inseratSchluessel, kartenBild, kartenLink, klimaListe, leseZahl, linksAus, monateBis, nochPruefen, nurUngefaehr, preisText, punkte, rangliste, sommer, warnungen, wegeListe, winter } from "../public/gemeinsam.js";
 import { createApp, wienNachUtc } from "../server.js";
 
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "wohnung-"));
@@ -48,7 +49,8 @@ test("Zahlen, Links und Einzugsdaten werden verstanden", () => {
 });
 
 test("Punkte: Offenes zählt halb, Sterne nur wenn vergeben, eigene Reihenfolge nimmt Neue auf", () => {
-  const gut = { warm: 600, stock: 0, stufen: "keine", schlafzimmer: "eigenes", gehZentrum: 5, parken: "inklusive", frei: "eigen", kueche: "ja", befristung: "unbefristet", freiAb: "sofort", kaution: 900, flaeche: 50, hwb: 30 };
+  const gut = { warm: 600, stock: 0, stufen: "keine", schlafzimmer: "eigenes", gehZentrum: 5, parken: "inklusive", frei: "eigen", kueche: "ja", befristung: "unbefristet", freiAb: "sofort", kaution: 900, flaeche: 50, hwb: 30,
+    dach: "nein", sonnenschutz: "aussen", einstieg: "bodeneben", waschmaschine: "ja", gehEinkauf: 4, gehArzt: 5, gehApotheke: 3, bergauf: 3 };
   assert.ok(punkte(gut).gesamt >= 95);
   assert.equal(punkte({}).gesamt, 50);
   assert.ok(punkte({ ...gut, sterne: { Mama: 1 } }).gesamt < punkte(gut).gesamt);
@@ -59,6 +61,73 @@ test("Punkte: Offenes zählt halb, Sterne nur wenn vergeben, eigene Reihenfolge 
   const reihe = [w("a", 1, 900), w("b", 2, 700), w("neu", null, 560)];
   assert.deepEqual(rangliste(reihe, STANDARD).map((x) => x.id), ["neu", "b", "a"]);
   assert.deepEqual(rangliste(reihe, { ...STANDARD, reihenfolge: "eigen" }).map((x) => x.id), ["neu", "a", "b"]);
+});
+
+test("Sommer: Dachgeschoss ist heiß, Klimaanlage und Rollläden helfen, der Grund steht dabei", () => {
+  const dach = { stock: 3, dach: "ja", klima: "unerwaehnt", hwb: 90 };
+  assert.deepEqual([sommer(dach).kurz, dachText(dach)], ["wird heiß", "Dachgeschoss, keine Klimaanlage erwähnt"]);
+  assert.match(sommer(dach).text, /^Direkt unter dem Dach/);
+  assert.ok(warnungen(dach).includes(dachText(dach)));
+  const kuehl = { ...dach, klima: "ja" };
+  assert.deepEqual([sommer(kuehl).kurz, dachText(kuehl), warnungen(kuehl)], ["bleibt eher kühl", "Dachgeschoss mit Klimaanlage", []]);
+  assert.equal(punkte(dach).abzuege.length, 1);
+  assert.equal(sommer({ stock: 0, sonnenschutz: "aussen" }).kurz, "bleibt eher kühl");
+  assert.ok(sommer({ stock: 1, sonnenschutz: "aussen" }).wert > sommer({ stock: 1, sonnenschutz: "innen" }).wert);
+  assert.deepEqual([sommer({}).stufe, sommer({}).wert], ["offen", null]);
+});
+
+test("Winter und Heizung: Energieausweis entscheidet, Gastherme und Klimagerät werden gewarnt", () => {
+  assert.deepEqual([27, 103, 224].map((hwb) => winter({ hwb }).kurz), ["hält gut warm", "braucht mehr Heizung", "eher kalt und teuer"]);
+  assert.match(winter({ hwb: 103, energieklasse: "C" }).text, /Energieklasse C \(HWB 103\)/);
+  assert.equal(winter({ energieklasse: "b" }).stufe, "gut");
+  assert.deepEqual([winter({}).stufe, winter({ hwb: 0.79 }).stufe], ["offen", "offen"]);
+  const zeile = (w, key) => klimaListe(w).find((z) => z.key === key);
+  assert.match(zeile({ heizung: "Gastherme im Bad" }, "klima").text, /Kohlenmonoxid/);
+  assert.doesNotMatch(zeile({ heizung: "Fernwärme" }, "klima").text, /Kohlenmonoxid/);
+  assert.deepEqual(["Fernwärme", "Gas-Zentralheizung", "Infrarot", "Zentralheizung", undefined].map((heizung) => zeile({ heizung }, "heizung").stufe), ["gut", "mittel", "schlecht", "offen", "offen"]);
+});
+
+test("Auch eine leere Wohnung wird angezeigt, jede Zeile nennt nur bekannte Felder", () => {
+  for (const w of [{}, { stock: 2, lift: "nein", stufen: "treppe", einstieg: "wanne", waschmaschine: "nein", hochwasser: "ja", beihilfe: "ja", befristung: "3 Jahre", gehZentrum: 9, bergauf: 40 }]) {
+    for (const z of [...klimaListe(w), ...alltagListe(w)]) {
+      assert.ok(["gut", "mittel", "schlecht", "offen"].includes(z.stufe) && z.text.length > 3, z.key);
+      assert.ok(z.felder.every((k) => FELD[k]), z.key);
+    }
+  }
+  assert.ok([...klimaListe({}), ...alltagListe({})].every((z) => z.stufe === "offen"));
+  assert.deepEqual([wegeListe({}), nochPruefen({})], [[], IMMER_PRUEFEN]);
+  assert.equal(alltagListe({ stock: 2, lift: "nein" })[0].stufe, "schlecht");
+  assert.equal(alltagListe({ stock: 2, lift: "ja" })[0].stufe, "gut");
+});
+
+test("Karte: Hausnummer vor Kartenpunkt, ohne beides kein Bild", () => {
+  const w = { adresse: "Musterstraße 5", ort: "Musterstadt", lat: 48.1, lon: 14.2 };
+  assert.match(kartenLink(w), /query=Musterstra%C3%9Fe%205%2C%20Musterstadt$/);
+  assert.match(kartenLink({ ...w, adresse: "Musterstraße" }), /query=48\.1%2C14\.2$/);
+  assert.match(kartenBild(w), /^https:\/\/www\.google\.com\/maps\?q=48\.1,14\.2&.*output=embed$/);
+  assert.deepEqual([kartenBild({}), nurUngefaehr(w), nurUngefaehr({ ...w, adresse: "Musterstraße" })], ["", false, true]);
+});
+
+test("Weg: Steigung zählt Hügel, aber keine Brücken, Hochwasserzone nach Abstand", () => {
+  const strecke = (hoehe) => Array.from({ length: 101 }, (_, i) => [i * 10, hoehe(i * 10)]);
+  assert.deepEqual(hoehenmeter(strecke((m) => 300 - m * 0.03)), { auf: 0, ab: 30 });
+  assert.deepEqual(hoehenmeter(strecke((m) => (m > 450 && m < 550 ? 285 : 300))), { auf: 0, ab: 0 });
+  assert.deepEqual(hoehenmeter(strecke((m) => 300 + 20 * Math.sin((m / 1000) * Math.PI))), { auf: 20, ab: 20 });
+  assert.deepEqual([{ auf: 0, ab: 3 }, { auf: 0, ab: 30 }, { auf: 12, ab: 9 }].map(steigungText), ["fast eben", "Heimweg 30 m bergauf, etwa wie 10 Stockwerke", "Hinweg 12 m und Heimweg 9 m bergauf"]);
+  const punkt = (lat, lon) => [(lon * 20037508.34) / 180, (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / Math.PI) * 20037508.34];
+  const zone = { type: "Polygon", coordinates: [[punkt(48, 14), punkt(48, 14.01), punkt(48.01, 14.01), punkt(48.01, 14), punkt(48, 14)]] };
+  assert.equal(abstandZurFlaeche([48.005, 14.005], zone), 0);
+  assert.ok(Math.abs(abstandZurFlaeche([47.999, 14.005], zone) - 111) < 2);
+});
+
+test("Inserat: Dachgeschoss, Klimaanlage und Bad werden aus dem Text gelesen, Unklares bleibt offen", () => {
+  const lies = (text, a) => Object.fromEntries(Object.entries(merkmaleAus(text, a)).filter(([, v]) => v));
+  assert.deepEqual(lies("Schöne Wohnung mit Bad"), { klima: "unerwaehnt" });
+  assert.deepEqual(lies("Helle Dachgeschoßwohnung mit Klimaanlage und Außenjalousien, Lift vorhanden"), { dach: "ja", klima: "ja", sonnenschutz: "aussen", lift: "ja" });
+  assert.deepEqual(lies("2. Stock ohne Lift, Badezimmer mit Wanne, Waschküche im Haus, Rollläden", { BUILDING_TYPE: "Altbau" }), { klima: "unerwaehnt", sonnenschutz: "aussen", bauart: "altbau", einstieg: "wanne", waschmaschine: "haus", lift: "nein" });
+  assert.deepEqual(lies("Neubau mit bodenebener Dusche und Waschmaschinenanschluss", { CONSTRUCTION_YEAR: "2024", PROPERTY_TYPE: "Penthouse" }), { dach: "oben", klima: "unerwaehnt", bauart: "neubau", einstieg: "bodeneben", waschmaschine: "ja" });
+  assert.deepEqual([lies("Klimaanlage möglich").klima, lies("keine Klimaanlage").klima, lies("Vorbereitung für Klimaanlage").klima], ["unerwaehnt", "nein", "unerwaehnt"]);
+  assert.deepEqual([lies("Badewanne mit Duschwand").einstieg, lies("Die Wohnung liegt unter dem Dachgeschoss").dach], [undefined, undefined]);
 });
 
 test("Preisänderung wird gemeldet", () => {
@@ -213,6 +282,16 @@ test("Mit Zugangscode ist ohne Code nichts zu sehen", async () => {
   assert.equal((await melde("falsch")).status, 403);
   const cookie = (await melde("geheimer-code")).headers.get("set-cookie").split(";")[0];
   assert.equal((await fetch(`${adresseCode}/api/alles`, { headers: { Cookie: cookie } })).status, 200);
+  // Das Symbol am Startbildschirm meldet sich selbst an, aber nur nach der Anmeldung verrät die Seite, womit.
+  const start = async (kopf) => (await (await fetch(`${adresseCode}/app.webmanifest`, { headers: kopf })).json()).start_url;
+  assert.deepEqual([await start({}), await start({ Cookie: cookie })], ["/", "/#geheimer-code"]);
+});
+
+test("Karten von Google sind erlaubt, sonst nichts Fremdes", async () => {
+  const regeln = (await fetch(adresse)).headers.get("content-security-policy");
+  assert.match(regeln, /default-src 'self'/);
+  assert.match(regeln, /frame-src https:\/\/www\.google\.com;/);
+  assert.match(regeln, /script-src 'self';/);
 });
 
 test("Über den geteilten Link: bearbeiten ja, freie Aufträge und fremde Seiten nein", async () => {

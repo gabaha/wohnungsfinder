@@ -76,6 +76,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 32px var(--rand) calc(64px + 
 .leer-seite { max-width: 60ch; padding: 48px 0; }
 main.leer-seite { padding-left: var(--rand); padding-right: var(--rand); }
 .leer-seite p { margin: 16px 0 24px; }
+.leer-seite .fehler { margin: 0; }
 .tag { display: flex; align-items: baseline; gap: 12px; margin: 32px 0 14px; }
 
 .ueberblick { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -111,6 +112,14 @@ main.leer-seite { padding-left: var(--rand); padding-right: var(--rand); }
 .eckdaten.gross { margin-top: 12px; margin-bottom: 20px; font-size: 18px; }
 .warnungen { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .warnungen li { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; border-radius: 4px; background: var(--rot-hell); color: #7d2011; font-size: 15px; font-weight: 600; }
+/* Dachgeschoss fällt zuerst auf */
+.warnungen .dach { background: var(--rot); color: #fff; }
+.warnungen .dach.kuehl { background: var(--gelb-hell); color: var(--tinte); }
+.klima-kurz { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-top: 12px; }
+.klima-kurz li { display: flex; align-items: center; gap: 7px; }
+.klima-kurz .icon { color: var(--tinte-2); }
+.klima-kurz .stufe-gut .icon { color: var(--enns); }
+.klima-kurz .stufe-schlecht .icon { color: var(--rot); }
 .arbeit { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--enns); font-weight: 600; }
 .arbeit .icon { animation: puls 1.6s ease-in-out infinite; }
 @keyframes puls { 50% { opacity: .35; } }
@@ -177,7 +186,7 @@ table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabu
 /* Einzelne Wohnung */
 .zurueck { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -14px 0 8px -6px; padding: 0 10px 0 0; border: 0; background: none; color: var(--enns); font-weight: 600; text-decoration: none; }
 .detail-kopf { display: flex; justify-content: space-between; gap: 20px 40px; margin-bottom: 16px; }
-.detail-kopf > div:first-child { display: grid; flex: 1; min-width: 0; grid-template-columns: auto 1fr; column-gap: 16px; align-content: start; }
+.detail-kopf > div:first-child { display: grid; flex: 1; min-width: 0; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-content: start; }
 .detail-kopf .rang { grid-row: 1 / 3; min-width: 58px; height: 58px; font-size: 30px; }
 .detail-kopf h1, .detail-kopf .ort { grid-column: 2; }
 .detail-zahlen { display: flex; gap: 32px; text-align: right; }
@@ -201,6 +210,22 @@ table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabu
 .streifen img { width: 100%; height: 100%; object-fit: cover; }
 .streifen .plan img { padding: 4px; object-fit: contain; }
 .bilder > .knoepfe { grid-column: 1 / 3; }
+/* Lage: Die Karte ist ein Bild, jeder Tipp darauf öffnet Google Maps. */
+.block.lage { display: grid; grid-template-columns: 11fr 9fr; padding: 0; overflow: hidden; }
+.lage > div { padding: 22px 24px; }
+.lage > div:only-child { grid-column: 1 / 3; }
+.lage h2 { margin-bottom: 6px; }
+.karten-bild { position: relative; min-height: 380px; background: #e3eae6; }
+.karten-bild iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.karten-bild:hover { box-shadow: inset 0 0 0 3px var(--enns); }
+.karten-bild:hover iframe { opacity: .9; }
+.karten-bild:focus-visible { outline-offset: -4px; }
+.ungefaehr { color: var(--tinte-2); font-size: 16px; }
+.wege { margin: 12px 0 18px; }
+.wege > div { grid-template-columns: 1fr auto; align-items: baseline; }
+.wege dt { color: var(--tinte); }
+.wege small { display: block; line-height: 1.35; }
+.wege dd { white-space: nowrap; }
 .zwei-spalten { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 18px; }
 .block { display: block; margin-bottom: 18px; padding: 22px 24px; border: 1px solid var(--linie); border-radius: 8px; background: #fff; break-inside: avoid; }
 .block > h2, .block-kopf { margin-bottom: 14px; }
@@ -210,6 +235,7 @@ table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabu
 .wert .icon { align-self: center; color: #7d8c84; opacity: .75; }
 .wert.leer { color: var(--enns); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; }
 .wert.gross { font-stretch: inherit; letter-spacing: inherit; }
+.wert span { min-width: 0; overflow-wrap: anywhere; }
 .wert-eingabe { display: block; }
 .wert-eingabe em { color: var(--rot); font-style: normal; font-size: 15px; }
 h1 .wert-eingabe input { min-height: 58px; font-weight: 700; }
@@ -221,8 +247,31 @@ h1 .wert-eingabe input { min-height: 58px; font-weight: 700; }
 .dazu { margin-top: 8px; }
 .dazu form { display: flex; gap: 8px; width: 100%; }
 .dazu .knopf { flex: none; min-height: 46px; }
-.fragen li:not(.dazu) { display: grid; grid-template-columns: 1fr 40px; align-items: start; gap: 4px 6px; padding: 10px 0; border-bottom: 1px solid var(--linie); }
+/* Urteil in Worten, Begründung darunter, Angaben zum Aufklappen */
+.pruefliste li + li { border-top: 1px solid #e3e9e6; }
+.pruefliste li > button { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 3px 8px; width: 100%; padding: 12px 0; border: 0; background: none; text-align: left; line-height: 1.4; }
+.pruefliste li:first-child > button { padding-top: 0; }
+.pruefliste b { display: flex; align-items: center; gap: 9px; font-weight: 650; }
+.pruefliste b .icon { color: var(--tinte-2); }
+.pruefliste em { padding: 2px 9px; border-radius: 4px; background: #e9eeeb; font-size: 16px; font-style: normal; font-weight: 600; }
+.pruefliste .stufe-gut em { background: var(--enns-hell); color: var(--enns-dunkel); }
+.pruefliste .stufe-mittel em { background: var(--gelb-hell); }
+.pruefliste .stufe-schlecht em { background: var(--rot-hell); color: #7d2011; }
+.pruefliste button > .icon { color: #7d8c84; transform: rotate(90deg); }
+.pruefliste button[aria-expanded=true] > .icon { transform: rotate(-90deg); }
+.pruefliste button > span { grid-column: 1 / 3; color: var(--tinte-2); }
+.pruefliste b:has(.icon) ~ span { padding-left: 31px; }
+.pruefliste li > button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.pruefliste dl { margin: 0 0 14px; padding: 2px 14px; border-radius: 6px; background: #f4f7f5; }
+.pruefliste dl > div:last-child { border-bottom: 0; }
+.klima-info { margin-top: 10px; padding-top: 12px; border-top: 1px solid #e3e9e6; }
+.vor-ort { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e3e9e6; }
+.vor-ort ul { margin-top: 10px; }
+.kasten li { position: relative; margin-bottom: 7px; padding-left: 26px; line-height: 1.4; }
+.kasten li::before { content: ""; position: absolute; top: .22em; left: 0; width: 15px; height: 15px; border: 1.5px solid var(--tinte); border-radius: 2px; }
+.fragen li:not(.dazu) { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: start; gap: 4px 6px; padding: 10px 0; border-bottom: 1px solid var(--linie); }
 .fragen label { display: flex; gap: 12px; padding: 6px 0; line-height: 1.4; cursor: pointer; }
+.fragen label span, .zeile { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .fragen .antwort { grid-row: 2; grid-column: 1; width: calc(100% - 36px); min-height: 42px; margin-left: 36px; padding: 7px 10px; }
 .fragen .erledigt label { color: var(--tinte-2); text-decoration: line-through; }
 .fragen .antwort:not(:placeholder-shown) { border-color: var(--enns); background: var(--enns-hell); }
@@ -367,7 +416,10 @@ dialog::backdrop { background: #14201bb0; }
   .karte-zahlen .punkte { flex: 0 1 150px; min-width: 0; }
   .karte-text { order: 2; padding: 10px 16px 16px; }
   .karte footer { order: 3; padding: 10px 16px; }
-  .bilder { grid-template-columns: 1fr; }
+  .bilder, .block.lage { grid-template-columns: minmax(0, 1fr); }
+  .lage > div { padding: 18px 16px; }
+  .lage > div:only-child { grid-column: 1; }
+  .karten-bild { min-height: 250px; }
   .bild-gross { height: 270px; }
   .riss-gross { height: 340px; }
   .streifen, .bilder > .knoepfe { grid-column: 1; }
@@ -382,7 +434,10 @@ dialog::backdrop { background: #14201bb0; }
   .kopfzeile .knopf:not(.haupt):not(a) span, .kopfzeile .textknopf .icon { display: none; }
   .kopfzeile .textknopf { white-space: nowrap; }
   .tabelle .rang { min-width: 28px; height: 28px; padding: 0 4px; font-size: 16px; }
-  .termin-formular { grid-template-columns: 1fr 1fr; }
+  .termin-formular { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .termin-formular input { min-width: 0; }
+  .detail-kopf > div:first-child { column-gap: 12px; }
+  .detail-kopf .rang { min-width: 46px; height: 46px; font-size: 24px; }
   .termin-formular label:first-child { grid-column: 1 / -1; }
   .gewichte, .zwei, .drei { grid-template-columns: 1fr; }
   .dialog-innen { padding: 14px 16px 20px; }
@@ -390,7 +445,7 @@ dialog::backdrop { background: #14201bb0; }
   .termin-knoepfe { grid-column: 1 / 3; }
   .wertung li { grid-template-columns: minmax(0, 1fr) 74px 52px; }
   dl > div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-  dd .wert .icon { display: none; }
+  dd .wert .icon, .wert.gross .icon { display: none; }
   .extra-neu { grid-template-columns: 1fr 1fr; }
   .extra-neu .knopf { grid-column: 1 / 3; }
   .lk-links, .lk-rechts { top: auto; bottom: 130px; }
@@ -414,8 +469,15 @@ dialog::backdrop { background: #14201bb0; }
 .plus li::before { content: "+"; color: var(--enns); }
 .minus:not(.karte .minus) > li::before { content: "−"; color: var(--rot); }
 .kurzliste .minus > li::before { content: none !important; }
-.kasten li::before { content: ""; top: .28em; width: 11px; height: 11px; border: 1.5px solid var(--tinte); }
+.blatt-spalten .kasten li::before { top: .28em; width: 11px; height: 11px; }
+.blatt-klima { margin-top: 10px; }
+.blatt-klima li { margin-top: 3px; }
+.merkzettel p { margin-top: 4px; }
+.merkzettel h3 { margin-top: 18px; }
+.merkzettel li { margin: 0; padding: 8px 0 34px 28px; border-bottom: 1px dotted #8b9a92; }
+.merkzettel li::before { top: 10px; }
 .blatt dl > div { grid-template-columns: 11fr 13fr; gap: 10px; padding: 4px 0; }
+.deckblatt { overflow-x: auto; }
 .deckblatt table { width: 100%; margin-top: 18px; }
 .deckblatt th, .deckblatt td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--linie); text-align: left; vertical-align: top; }
 .deckblatt th small { display: block; }
@@ -431,6 +493,12 @@ dialog::backdrop { background: #14201bb0; }
   .blatt .fazit { margin-top: 6px; font-size: 10pt; }
   .blatt dl > div { grid-template-columns: 2fr 3fr; padding: 2px 0; }
   .blatt h3 { margin: 7px 0 3px; font-size: 10.5pt; }
+  .blatt-klima { margin-top: 5px; }
+  .blatt-klima li { margin-top: 1px; }
+  .merkzettel { font-size: 10.5pt; }
+  .merkzettel h3 { margin-top: 10px; }
+  .merkzettel li { padding: 5px 0 19px 28px; }
+  .merkzettel li::before { top: 7px; }
   .blatt-spalten { gap: 20px; }
   dd { hyphens: manual; }
   .blatt:last-child { break-after: auto; }

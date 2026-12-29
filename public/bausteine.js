@@ -1,4 +1,4 @@
-import { FELD, TERMIN_ARTEN, stockText, wertText } from "./gemeinsam.js";
+import { FELD, STUFEN_WORT, TERMIN_ARTEN, dachText, stockText, warnungen, wertText } from "./gemeinsam.js";
 import { createContext, html, useContext, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 export const Kontext = createContext(null);
@@ -18,6 +18,11 @@ const PFADE = {
   drucken: "M7 8V3.5h10V8M7 17H4V8h16v9h-3M7 13.5h10v7H7z", regler: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
   funke: "M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 16v5M16 18.5h5",
   laden: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4", archiv: "M3.5 4.5h17V9h-17zM5 9v11h14V9M10 13h4", zurueck: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  sonne: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
+  schnee: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5",
+  wind: "M3 8.5h10.5a2.7 2.7 0 1 0-2.5-3.7M3 12.5h15a2.9 2.9 0 1 1-2.7 3.9M3 16.5h7a2.2 2.2 0 1 1-2 3",
+  flamme: "M12 3c.6 3.4 5.5 5.6 5.5 10.6a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2.2-4.6.3 1.6 1 2.4 1.9 2.8C10.4 8.5 10.6 5.5 12 3z",
+  dach: "M2.5 12.5L12 4l9.5 8.5M6 10.5V20h12v-9.5",
   liste: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01", tabelle: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14", warnung: "M12 4l9 16H3zM12 10v4.5M12 17.3h.01",
 };
 
@@ -46,7 +51,6 @@ export const naechsterTermin = (w) => w.termine.find((t) => !t.erledigt && new D
 export const fotos = (w) => w.bilder.filter((b) => b.art === "foto");
 export const plaene = (w) => w.bilder.filter((b) => b.art === "plan");
 export const wirdAufbereitet = (w) => w.auftraege.some((a) => a.status === "offen" || a.status === "in_arbeit");
-export const kartenLink = (w) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(w.adresse ? [w.adresse, w.ort].filter(Boolean).join(", ") : `${w.lat},${w.lon}`)}`;
 
 export function Link({ href, children, ...rest }) {
   const { gehe } = useApp();
@@ -87,8 +91,9 @@ export function Wert({ w, name, leer = "eintragen", gross = false }) {
   }
 
   if (!offen) {
-    const anzeige = FELD[name] ? wertText(feld, wert) : wert;
-    return html`<button type="button" class=${`wert ${anzeige ? "" : "leer"} ${gross ? "gross" : ""}`} aria-label=${`${feld.label}: ${anzeige || "noch offen"}, ändern`} onClick=${() => setOffen(true)}><span>${anzeige || leer}</span><${Icon} name="stift" size=${15} /></button>`;
+    // Lange Straßennamen dürfen vor „straße“ oder „gasse“ umbrechen, nicht mitten im Wort.
+    const anzeige = FELD[name] ? wertText(feld, wert) : gross ? String(wert || "").replace(/(\p{L}{4})(straße|gasse|platz|quartier)/gu, "$1\u00ad$2") : wert;
+    return html`<button type="button" class=${`wert ${anzeige ? "" : "leer"} ${gross ? "gross" : ""}`} aria-label=${`${feld.label}: ${gross ? wert : anzeige || "noch offen"}, ändern`} onClick=${() => setOffen(true)}><span>${anzeige || leer}</span><${Icon} name="stift" size=${15} /></button>`;
   }
   const tasten = (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); abbruch.current = true; setOffen(false); setFehler(""); }
@@ -101,6 +106,22 @@ export function Wert({ w, name, leer = "eintragen", gross = false }) {
   else if (feld.lang) feldEingabe = html`<textarea ...${gemeinsam} rows="4" defaultValue=${wert || ""} onBlur=${(e) => speichern(e.target.value)} />`;
   else feldEingabe = html`<input ...${gemeinsam} type="text" inputmode=${feld.art === "zahl" ? "decimal" : "text"} placeholder=${feld.hilfe || ""} defaultValue=${feld.art === "zahl" && wert !== undefined ? String(wert).replace(".", ",") : wert || ""} onBlur=${(e) => speichern(e.target.value)} />`;
   return html`<span class="wert-eingabe">${feldEingabe}${fehler && html`<em role="alert">${fehler}</em>`}</span>`;
+}
+
+// Dachgeschoss zuerst und eigens markiert, dann die übrigen Warnungen.
+export function Warnungen({ w }) {
+  const dach = dachText(w);
+  const andere = warnungen(w, useApp().daten.einstellungen).filter((t) => t !== dach);
+  if (!dach && !andere.length) return null;
+  return html`<ul class="warnungen">${dach && html`<li class=${w.klima === "ja" ? "dach kuehl" : "dach"}><${Icon} name="dach" size=${18} />${dach}</li>`}${andere.map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`;
+}
+
+// Zeilen mit Urteil in Worten und Begründung. Antippen öffnet die Angaben dahinter.
+export function Pruefliste({ w, zeilen }) {
+  const [offen, setOffen] = useState("");
+  return html`<ul class="pruefliste">${zeilen.map((z) => html`<li key=${z.key} class=${`stufe-${z.stufe}`}>
+    <button type="button" aria-expanded=${offen === z.key} onClick=${() => setOffen(offen === z.key ? "" : z.key)}><b>${z.icon && html`<${Icon} name=${z.icon} size=${22} />`}${z.titel}</b><em>${z.kurz || STUFEN_WORT[z.stufe]}</em><${Icon} name="rechts" size=${16} /><span>${z.text}</span></button>
+    ${offen === z.key && html`<dl>${z.felder.map((k) => html`<div key=${k}><dt>${FELD[k].label}</dt><dd><${Wert} w=${w} name=${k} /></dd></div>`)}</dl>`}</li>`)}</ul>`;
 }
 
 // Vorteile und Nachteile: Zeile antippen zum Ändern, leeren zum Löschen.

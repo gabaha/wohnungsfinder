@@ -5,21 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c5a48">
   <meta name="robots" content="noindex, nofollow">
-  <title>Zugang</title>
+  <title>Wohnungsfinder</title>
   <link rel="icon" href="/symbole/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/symbole/icon-180.png">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/anmelden.js"></script>
 </head>
 <body>
-  <main class="leer-seite">
-    <h1>Zugangscode</h1>
-    <p>Diese Seite ist privat. Den Code brauchst du auf diesem Gerät nur einmal.</p>
-    <form class="formular" id="zugang">
-      <label>Code oder ganzer Link<input name="code" type="text" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus></label>
-      <p class="fehler" role="alert" hidden></p>
-      <div class="knoepfe"><button class="knopf haupt">Öffnen</button></div>
-    </form>
+  <header class="leiste"><div><span class="marke">Wohnungsfinder</span></div></header>
+  <main class="leer-seite" aria-live="polite">
+    <div id="warten">
+      <h1>Einen Moment …</h1>
+      <p>Die Wohnungen werden geöffnet.</p>
+    </div>
+    <div id="ohne-link" hidden>
+      <h1>Bitte den Link öffnen</h1>
+      <p>Diese Seite ist nur für die Familie. Tippe auf den Link, den du bekommen hast. Danach merkt sich dieses Gerät den Zugang.</p>
+      <form class="formular" id="zugang">
+        <label>Oder den Link hier einfügen<input name="link" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://…" required></label>
+        <p class="fehler" role="alert" hidden></p>
+        <div class="knoepfe"><button class="knopf haupt">Öffnen</button></div>
+      </form>
+    </div>
   </main>
+  <noscript><main class="leer-seite"><p>Diese Seite braucht JavaScript.</p></main></noscript>
 </body>
 </html>

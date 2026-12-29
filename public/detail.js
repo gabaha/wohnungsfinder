@@ -1,6 +1,6 @@
 import { Preis, Punkte, StatusWahl, Tabelle, eckdaten, warmHinweis } from "./ansichten.js";
-import { Icon, Link, Sterne, Termin, TerminFormular, Textliste, Wert, fotos, kartenLink, plaene, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
-import { ABZUG, FELD, FELDER, GRUPPEN, euro, punkte, qmText, warnungen, wertText } from "./gemeinsam.js";
+import { Icon, Link, Pruefliste, Sterne, Termin, TerminFormular, Textliste, Warnungen, Wert, fotos, plaene, useApp, wannText, wirdAufbereitet, zeitText } from "./bausteine.js";
+import { ABZUG, FELD, FELDER, GRUPPEN, VOR_ORT, alltagListe, euro, kartenBild, kartenLink, klimaListe, nurUngefaehr, punkte, qmText, wegLink, wegeListe, wertText, zentrumVon } from "./gemeinsam.js";
 import { html, useEffect, useRef, useState } from "./vendor/preact-htm.js";
 
 async function verkleinern(datei) {
@@ -84,6 +84,24 @@ function Bilder({ w }) {
   </div>`;
 }
 
+// Die Karte ist ein Bild zum Antippen: Jeder Tipp öffnet Google Maps, und beim Blättern bleibt niemand darin hängen.
+function Lage({ w }) {
+  const { daten } = useApp();
+  const bild = kartenBild(w);
+  const zentrum = zentrumVon(w, daten.einstellungen);
+  const wege = [...wegeListe(w), ...daten.einstellungen.ziele.map((z) => w.extras?.find((x) => x.name === z.name)).filter(Boolean).map((x) => [x.name, parseInt(x.wert, 10)])];
+  if (!bild && !w.adresse) return null;
+  return html`<section class="block lage" id="lage">
+    ${bild && html`<a class="karten-bild" href=${kartenLink(w)} target="_blank" rel="noopener" aria-label="Lage in Google Maps öffnen"><iframe src=${bild} title="Karte von Google" loading="lazy" tabindex="-1" aria-hidden="true"></iframe></a>`}
+    <div><h2>Lage</h2>
+      <p>${[w.adresse, !String(w.adresse).includes(w.ort) && w.ort].filter(Boolean).join(", ")}</p>
+      ${nurUngefaehr(w) && html`<p class="ungefaehr">Der Punkt ist nur ungefähr, im Inserat fehlt die Hausnummer.</p>`}
+      ${w.lageInfo && html`<p class="ungefaehr">${w.lageInfo}</p>`}
+      <dl class="wege">${wege.map(([ziel, minuten, info]) => html`<div key=${ziel}><dt>${ziel}${info && html`<small>${info}</small>`}</dt><dd>${minuten} min</dd></div>`)}</dl>
+      <div class="knoepfe"><a class="knopf haupt" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />In Google Maps öffnen</a>${bild && zentrum && html`<a class="knopf" href=${wegLink(w, zentrum)} target="_blank" rel="noopener">Weg ins Zentrum</a>`}</div>
+    </div></section>`;
+}
+
 function Angaben({ w }) {
   const { aendern, melde, zuruecknehmen } = useApp();
   const [alle, setAlle] = useState(false);
@@ -162,7 +180,6 @@ function PunkteDetail({ wertung }) {
 export function Detail({ w, rang }) {
   const { aendern, daten, gehe, melde, rufe, uebernimm } = useApp();
   const wertung = w.wertung || punkte(w, daten.einstellungen);
-  const warnung = warnungen(w, daten.einstellungen);
   const letzter = w.auftraege[0];
   async function loesche() {
     try { uebernimm(await rufe("DELETE", `/api/wohnungen/${w.id}`, {})); gehe("/"); melde(`„${w.titel}“ gelöscht.`, () => aendern(w, { liste: "auswahl" })); } catch (f) { melde(f.message); }
@@ -181,15 +198,22 @@ export function Detail({ w, rang }) {
     ${wirdAufbereitet(w) && html`<div class="meldung-block arbeit" role="status"><${Icon} name="funke" size=${24} /><p><b>${daten.einstellungen.helfer} arbeitet daran.</b> Neue Angaben erscheinen hier von selbst.</p></div>`}
     ${wartet && html`<div class="meldung-block"><p>${daten.aussen ? "Diese Seite ist noch nicht freigegeben. Das Portfolio startet, sobald es jemand zu Hause bestätigt." : `Dieser Link kam über die geteilte Seite. Soll ${daten.einstellungen.helfer} das Portfolio erstellen?`}</p>${!daten.aussen && html`<button class="knopf haupt" onClick=${starte}><${Icon} name="funke" size=${18} />Portfolio erstellen</button>`}</div>`}
     ${letzter?.status === "fehler" && html`<div class="meldung-block schlecht"><p><b>Nicht geschafft:</b> ${letzter.antwort}</p></div>`}
-    <div class="detail-leiste"><${StatusWahl} w=${w} />${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${17} /></a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />Karte</a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div>
+    <div class="detail-leiste"><${StatusWahl} w=${w} />${w.url && html`<a class="knopf" href=${w.url} target="_blank" rel="noopener">Inserat<${Icon} name="extern" size=${17} /></a>`}${w.telefon && html`<a class="knopf" href=${`tel:${w.telefon.replace(/[^\d+]/g, "")}`}><${Icon} name="telefon" size=${18} />Anrufen</a>`}${w.email && html`<a class="knopf" href=${`mailto:${w.email}?subject=${encodeURIComponent(`Anfrage: ${w.inseratTitel || w.titel}`)}`}><${Icon} name="mail" size=${18} />E-Mail</a>`}${(w.adresse || w.lat) && html`<a class="knopf" href=${kartenLink(w)} target="_blank" rel="noopener"><${Icon} name="ort" size=${18} />Google Maps</a>`}<button class="knopf" onClick=${() => gehe(`/drucken?nur=${w.id}`)}><${Icon} name="drucken" size=${18} />Drucken</button></div>
     ${w.url && w.geprueft && html`<p class="pruefung">${w.inserat === "offline" ? "Das Inserat ist nicht mehr online, die Wohnung kann schon vergeben sein. Zuletzt geprüft" : "Das Inserat ist online, geprüft"} ${wannText(w.geprueft)}.</p>`}
-    ${warnung.length > 0 && html`<ul class="warnungen">${warnung.map((t) => html`<li key=${t}><${Icon} name="warnung" size=${16} />${t}</li>`)}</ul>`}
+    <${Warnungen} w=${w} />
     <p class="fazit"><${Wert} w=${w} name="kurz" leer="Kurzes Fazit eintragen" /></p>
     <ul class="eckdaten gross">${eckdaten(w).map((t) => html`<li key=${t}>${t}</li>`)}</ul>
     <${Bilder} w=${w} />
+    <${Lage} w=${w} />
     <div class="zwei-spalten"><div>
       <section class="block"><h2>Vorteile</h2><${Textliste} w=${w} name="vorteile" neu="Vorteil hinzufügen" zeichen="plus" /></section>
       <section class="block"><h2>Nachteile</h2><${Textliste} w=${w} name="nachteile" neu="Nachteil hinzufügen" zeichen="minus" /></section>
+    </div><div>
+      <section class="block" id="klima"><h2>Sommer und Winter</h2><${Pruefliste} w=${w} zeilen=${klimaListe(w)} /><p class="klima-info"><${Wert} w=${w} name="klimaInfo" leer="Hinweis zu Sonne und Wärme" /></p></section>
+    </div></div>
+    <div class="zwei-spalten"><div>
+      <section class="block" id="alltag"><h2>Bequem und sicher</h2><${Pruefliste} w=${w} zeilen=${alltagListe(w)} />
+        <details class="vor-ort"><summary>Bei der Besichtigung anschauen</summary><ul class="kasten">${VOR_ORT.map((t) => html`<li key=${t}>${t}</li>`)}</ul></details></section>
       <${Fragen} w=${w} />
     </div><div>
       <section class="block" id="termine"><h2>Termine</h2>${w.termine.map((t) => html`<${Termin} key=${t.id} t=${t} />`)}<${TerminFormular} w=${w} /></section>
@@ -205,19 +229,26 @@ export function Detail({ w, rang }) {
 }
 
 function Blatt({ w, rang }) {
-  const zeige = ["warm", "mieteInfo", "einmalig", "kaution", "flaeche", "raeume", "kueche", "bad", "freiInfo", "abstell", "stock", "lift", "parkenInfo", "heizung", "hwb", "adresse", "gehZentrum", "gehEinkauf", "gehApotheke", "gehBus", "freiAb", "befristung", "anbieter", "telefon", "email"].map((k) => FELD[k]).filter((f) => wertText(f, w[f.key]) && !(f.key === "kaution" && w.einmalig));
+  const zeige = ["warm", "mieteInfo", "einmalig", !w.einmalig && "kaution", "flaeche", "raeume", "kueche", "bad", "einstieg", "waschmaschine", "freiInfo", "abstell", "stock", "lift", "parkenInfo", "heizung", "adresse", "zuFuss", "bergaufInfo", "freiAb", "befristung", "anbieter", "telefon", "email"].filter(Boolean)
+    .map((k) => (k === "zuFuss" ? ["Zu Fuß", wegeListe(w).map(([ziel, n]) => `${ziel} ${n} min`).join(", ")] : [FELD[k].label, wertText(FELD[k], w[k])])).filter(([, wert]) => wert);
   return html`<article class="blatt"><header><span class="rang">${rang}</span><div><h2>${w.titel}</h2><p>${[w.ort, w.stadtteil].filter(Boolean).join(", ")}</p></div><div class="preis"><strong>${w.warm ? euro(w.warm) : "Preis offen"}</strong><span>${[warmHinweis(w), qmText(w)].filter(Boolean).join(", ")}</span></div></header>
     ${w.kurz && html`<p class="fazit">${w.kurz}</p>`}
+    <ul class="blatt-klima">${klimaListe(w).slice(0, 3).map((z) => html`<li key=${z.key}><b>${z.titel}: ${z.kurz}.</b> ${z.key !== "klima" && z.text}</li>`)}</ul>
     <div class="blatt-bilder">${fotos(w)[0] && html`<img src=${fotos(w)[0].url} alt="" />`}${plaene(w)[0] ? html`<img class="plan" src=${plaene(w)[0].url} alt="" />` : fotos(w)[1] && html`<img src=${fotos(w)[1].url} alt="" />`}</div>
     <div class="blatt-spalten"><div><h3>Vorteile</h3><ul class="plus">${(w.vorteile || []).map((t) => html`<li key=${t}>${t}</li>`)}</ul><h3>Nachteile</h3><ul class="minus">${(w.nachteile || []).map((t) => html`<li key=${t}>${t}</li>`)}</ul><h3>Noch zu klären</h3><ul class="kasten">${(w.fragen || []).filter((f) => !f.erledigt).map((f) => html`<li key=${f.text}>${f.text}</li>`)}</ul></div>
-      <dl>${zeige.map((f) => html`<div key=${f.key}><dt>${f.label}</dt><dd>${wertText(f, w[f.key])}</dd></div>`)}${(w.extras || []).map((x) => html`<div key=${x.name}><dt>${x.name}</dt><dd>${x.wert}</dd></div>`)}</dl></div></article>`;
+      <dl>${zeige.map(([name, wert]) => html`<div key=${name}><dt>${name}</dt><dd>${wert}</dd></div>`)}${(w.extras || []).map((x) => html`<div key=${x.name}><dt>${x.name}</dt><dd>${x.wert}</dd></div>`)}</dl></div></article>`;
 }
+
+// Zum Mitnehmen: abhaken und dazuschreiben.
+const Merkzettel = ({ w }) => html`<article class="blatt merkzettel"><h2>Zur Besichtigung mitnehmen: ${w.titel}</h2><p>${[w.adresse, w.ort, w.kontakt, w.telefon].filter(Boolean).join(", ")}</p>
+    <h3>Anschauen</h3><ul class="kasten">${VOR_ORT.map((t) => html`<li key=${t}>${t}</li>`)}</ul>
+    <h3>Fragen</h3><ul class="kasten">${(w.fragen || []).filter((f) => !f.erledigt).map((f) => html`<li key=${f.text}>${f.text}</li>`)}</ul></article>`;
 
 export function Drucken({ reihe, nur }) {
   const { daten } = useApp();
   const auswahl = nur ? daten.wohnungen.filter((w) => w.id === nur).map((w) => ({ ...w, wertung: punkte(w, daten.einstellungen) })) : reihe.slice(0, 10);
   return html`<section class="drucken"><div class="kopfzeile nicht-drucken"><${Link} class="zurueck" href=${nur ? `/w/${nur}` : "/"}><${Icon} name="links" />Zurück<//><button class="knopf haupt" onClick=${() => print()}><${Icon} name="drucken" />Drucken oder als PDF sichern</button></div>
     ${!nur && html`<div class="blatt deckblatt"><h1>${daten.einstellungen.titel}</h1><p>Die ${auswahl.length} besten Wohnungen, Stand ${new Date().toLocaleDateString("de-AT", { day: "numeric", month: "long", year: "numeric" })}</p>
-      <table><thead><tr><th>Wohnung</th><th>Punkte</th><th>Warmmiete</th><th>Fläche</th><th>Pro m²</th><th>Stock</th><th>Zentrum</th><th>Frei ab</th></tr></thead><tbody>${auswahl.map((w, i) => html`<tr key=${w.id}><th>${i + 1}. ${w.titel}<small>${w.ort}</small></th><td>${w.wertung.gesamt}</td><td>${w.warm ? euro(w.warm) : "offen"}</td><td>${w.flaeche ? `${w.flaeche.toLocaleString("de-AT")} m²` : "offen"}</td><td>${qmText(w).replace("/m²", "") || "offen"}</td><td>${wertText(FELD.stock, w.stock) || "offen"}</td><td>${w.gehZentrum ? `${w.gehZentrum} min` : "offen"}</td><td>${w.freiAb || "offen"}</td></tr>`)}</tbody></table></div>`}
-    ${auswahl.map((w) => html`<${Blatt} key=${w.id} w=${w} rang=${reihe.findIndex((x) => x.id === w.id) + 1 || "–"} />`)}</section>`;
+      <table><thead><tr><th>Wohnung</th><th>Punkte</th><th>Warmmiete</th><th>Fläche</th><th>Pro m²</th><th>Stock</th><th>Sommer</th><th>Winter</th><th>Zentrum</th><th>Frei ab</th></tr></thead><tbody>${auswahl.map((w, i) => html`<tr key=${w.id}><th>${i + 1}. ${w.titel}<small>${w.ort}</small></th><td>${w.wertung.gesamt}</td><td>${w.warm ? euro(w.warm) : "offen"}</td><td>${w.flaeche ? `${w.flaeche.toLocaleString("de-AT")} m²` : "offen"}</td><td>${qmText(w).replace("/m²", "") || "offen"}</td><td>${wertText(FELD.stock, w.stock) || "offen"}</td>${klimaListe(w).slice(0, 2).map((z) => html`<td key=${z.key}>${z.kurz}</td>`)}<td>${w.gehZentrum ? `${w.gehZentrum} min` : "offen"}</td><td>${w.freiAb || "offen"}</td></tr>`)}</tbody></table></div>`}
+    ${auswahl.map((w) => html`<${Blatt} key=${w.id} w=${w} rang=${reihe.findIndex((x) => x.id === w.id) + 1 || "–"} />${nur && html`<${Merkzettel} w=${w} />`}`)}</section>`;
 }

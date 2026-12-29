@@ -2,6 +2,7 @@
   "name": "Wohnungsfinder",
   "short_name": "Wohnungen",
   "lang": "de-AT",
+  "id": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#eef2ef",
